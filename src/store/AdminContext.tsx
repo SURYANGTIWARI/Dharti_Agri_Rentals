@@ -362,18 +362,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, [isHi, notify, refreshAll])
 
   const rainReschedule = useCallback(async (dateIso: string) => {
-    const affected = bookings.filter((b) => b.date === dateIso && b.status === 'Confirmed')
-    if (affected.length === 0) {
+    const { data, error } = await supabase.rpc('rain_reschedule_smart', { p_date: dateIso })
+    if (error) { notify(error.message, 'error'); return }
+    const moved = Number(data?.movedCount ?? 0)
+    const queued = Number(data?.queuedCount ?? 0)
+    const failed = Number(data?.failedCount ?? 0)
+    if (moved === 0 && queued === 0 && failed === 0) {
       notify(isHi ? 'इस दिन कोई पक्की बुकिंग नहीं है।' : 'No confirmed bookings on this date.', 'warning')
       return
     }
-    const next = new Date(dateIso)
-    next.setDate(next.getDate() + 1)
-    const nextIso = next.toISOString().slice(0, 10)
-    await Promise.all(affected.map((b) => supabase.from('bookings').update({ booking_date: nextIso }).eq('id', b.id)))
-    notify(isHi ? `${affected.length} बुकिंग ${nextIso} पर शिफ्ट की गईं (डेमो SMS)।` : `Moved ${affected.length} booking(s) to ${nextIso} (demo SMS).`, 'warning')
+    notify(
+      isHi
+        ? `बारिश रीशेड्यूल (${data.toDate}): ${moved} शिफ्ट, ${queued} कतार में${failed ? `, ${failed} विफल` : ''} — ${moved + queued} किसानों को डेमो SMS।`
+        : `Rain reschedule (${data.toDate}): ${moved} moved, ${queued} queued${failed ? `, ${failed} failed` : ''} — ${moved + queued} farmer(s) notified (Demo SMS).`,
+      queued > 0 || failed > 0 ? 'warning' : 'success',
+    )
     await refreshAll()
-  }, [bookings, isHi, notify, refreshAll])
+  }, [isHi, notify, refreshAll])
 
   const dismissRequest = useCallback(async (reqId: string) => {
     await supabase.from('service_requests').update({ status: 'Dismissed' }).eq('id', reqId)
