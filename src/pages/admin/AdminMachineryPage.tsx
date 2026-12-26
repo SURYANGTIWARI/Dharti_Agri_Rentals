@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Minus, Play, Plus, Pause, Wrench } from 'lucide-react'
+import { AlertTriangle, Fuel, Minus, Play, Plus, Pause, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { LiveFleetMap } from '@/components/LiveFleetMap'
 import { getVillageDisplayName } from '@/lib/scheduling'
 import { useAdmin } from '@/store/AdminContext'
@@ -11,8 +12,9 @@ export function AdminMachineryPage() {
   const { user, lang } = useAuth()
   const isHi = lang === 'hi'
   const isOwner = user?.role === 'owner'
-  const { fleetUnits, operators, bookings, spareParts, locations, toggleBreakdown, logService, updateSparePart, simulateMapTick } = useAdmin()
+  const { fleetUnits, operators, bookings, spareParts, locations, toggleBreakdown, logService, updateSparePart, logDieselRefill, simulateMapTick } = useAdmin()
   const [simRunning, setSimRunning] = useState(true)
+  const [refill, setRefill] = useState({ machineUnitId: 'TR-1', litres: '20', rate: '95', note: '' })
 
   useEffect(() => {
     if (!simRunning) return
@@ -110,6 +112,51 @@ export function AdminMachineryPage() {
           )
         })}
       </div>
+
+      {/* Standalone Diesel Tank Refill Entry (Owner & Staff — deduplicated) */}
+      <Card className="border-green-200">
+        <CardHeader>
+          <div className="flex items-center gap-2"><Fuel className="size-5 text-amber-600" /><CardTitle className="text-lg text-green-900">{isHi ? 'डीजल टैंक रीफिल दर्ज करें' : 'Log Diesel Tank Refill'}</CardTitle></div>
+          <CardDescription>{isHi ? 'अलग से भरा गया डीजल दर्ज करें (एक ही प्रविष्टि दो बार नहीं जुड़ती)।' : 'Record standalone tank refills against a machine (duplicate submissions are ignored).'}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const l = Number(refill.litres)
+              if (!l || l <= 0) return
+              void logDieselRefill({
+                machineUnitId: refill.machineUnitId,
+                litres: l,
+                ratePerLitre: Number(refill.rate) || 95,
+                note: refill.note.trim() || undefined,
+              })
+              setRefill((s) => ({ ...s, note: '' }))
+            }}
+            className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5 items-end text-xs"
+          >
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'मशीन' : 'Machine'}</span>
+              <select value={refill.machineUnitId} onChange={(e) => setRefill((s) => ({ ...s, machineUnitId: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2.5 text-sm">
+                {fleetUnits.map((u) => <option key={u.id} value={u.id}>{u.code} · {isHi ? u.labelHi : u.label}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'लीटर' : 'Litres'}</span>
+              <Input type="number" min="1" step="0.5" value={refill.litres} onChange={(e) => setRefill((s) => ({ ...s, litres: e.target.value }))} className="h-10 bg-white tabular-nums" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'दर (₹/ली)' : 'Rate (₹/L)'}</span>
+              <Input type="number" min="50" step="0.5" value={refill.rate} onChange={(e) => setRefill((s) => ({ ...s, rate: e.target.value }))} className="h-10 bg-white tabular-nums" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'नोट / पंप' : 'Note / Pump'}</span>
+              <Input value={refill.note} onChange={(e) => setRefill((s) => ({ ...s, note: e.target.value }))} placeholder={isHi ? 'पंप पर्ची #' : 'Pump slip #'} className="h-10 bg-white" />
+            </label>
+            <Button type="submit" className="h-10 bg-amber-600 hover:bg-amber-700 text-white font-semibold">{isHi ? 'डीजल दर्ज करें' : 'Save Refill'}</Button>
+          </form>
+        </CardContent>
+      </Card>
 
       {/* Spare Parts */}
       <Card className="border-green-200">

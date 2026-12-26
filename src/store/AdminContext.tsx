@@ -152,6 +152,7 @@ interface AdminContextValue {
   returnTool: (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string, returnCondition?: string) => Promise<void>
   issueToolRequest: (req: ToolRequestRecord, condition?: string) => Promise<void>
   dismissToolRequest: (reqId: string) => Promise<void>
+  logDieselRefill: (input: { machineUnitId: string; bookingId?: string; litres: number; ratePerLitre: number; note?: string }) => Promise<void>
   simulateMapTick: () => void
 }
 
@@ -585,6 +586,31 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     await refreshAll()
   }, [refreshAll])
 
+  const logDieselRefill = useCallback(async (input: {
+    machineUnitId: string
+    bookingId?: string
+    litres: number
+    ratePerLitre: number
+    note?: string
+  }) => {
+    const clientRefillId = `RFL-${input.machineUnitId}-${Date.now().toString(36).toUpperCase()}`
+    const { data, error } = await supabase.rpc('log_diesel_refill', {
+      p_machine_unit_id: input.machineUnitId,
+      p_booking_id: input.bookingId ?? null,
+      p_litres: input.litres,
+      p_rate_per_litre: input.ratePerLitre,
+      p_note: input.note ?? null,
+      p_client_refill_id: clientRefillId,
+    })
+    if (error) { notify(error.message, 'error'); return }
+    notify(
+      data?.deduplicated
+        ? (isHi ? 'यह डीजल प्रविष्टि पहले से दर्ज है (डुप्लीकेट नहीं जोड़ा गया)।' : 'Refill already recorded (duplicate ignored).')
+        : (isHi ? `डीजल रीफिल दर्ज: ${input.litres}L (₹${data?.totalCost ?? 0})।` : `Diesel refill logged: ${input.litres}L (₹${data?.totalCost ?? 0}).`),
+    )
+    await refreshAll()
+  }, [isHi, notify, refreshAll])
+
   const simulateMapTick = useCallback(() => {
     setLocations((prev) =>
       prev.map((loc, idx) => {
@@ -614,6 +640,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         rainReschedule, dismissRequest, convertRequestToBooking, createServiceRequest,
         createGroupBooking, setGroupAgreedRate, setWaitingRate, toggleLoanEmiPaid, runDailyPaymentReminders,
         sendPaymentReminder, checkoutTool, returnTool, issueToolRequest, dismissToolRequest,
+        logDieselRefill,
         simulateMapTick,
       }}
     >

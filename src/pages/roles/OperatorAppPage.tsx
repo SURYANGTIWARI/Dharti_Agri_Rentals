@@ -45,6 +45,7 @@ function OperatorWorkspaceContent() {
   const [drafts, setDrafts] = useState<Record<string, DraftEntry>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [sharingJobId, setSharingJobId] = useState<string | null>(null)
+  const [refill, setRefill] = useState({ machineUnitId: 'TR-1', litres: '15', rate: '95', note: '' })
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
   const [offlineQueue, setOfflineQueue] = useState<OfflineOperatorSubmission[]>(() => readOfflineQueue())
   const [syncingOffline, setSyncingOffline] = useState(false)
@@ -364,6 +365,54 @@ function OperatorWorkspaceContent() {
             <span>{notice.text}</span>
           </div>
         )}
+
+        {/* Standalone Diesel Tank Refill Entry for Operators (never double-counted) */}
+        <Card className="border-green-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base text-green-900 inline-flex items-center gap-2"><Fuel className="size-4 text-amber-600" />{isHi ? 'डीजल टैंक रीफिल दर्ज करें' : 'Log Diesel Tank Refill'}</CardTitle>
+            <CardDescription className="text-xs">{isHi ? 'अलग से भरा गया डीजल (काम के साथ डबल नहीं जोड़ा जाएगा)।' : 'Standalone tank refill — duplicate entries are automatically ignored.'}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const l = Number(refill.litres)
+                if (!l || l <= 0) return
+                const { data, error } = await supabase.rpc('log_diesel_refill', {
+                  p_machine_unit_id: refill.machineUnitId,
+                  p_booking_id: null,
+                  p_litres: l,
+                  p_rate_per_litre: Number(refill.rate) || 95,
+                  p_note: refill.note.trim() || null,
+                  p_client_refill_id: `RFL-OP-${refill.machineUnitId}-${Date.now().toString(36).toUpperCase()}`,
+                })
+                if (error) { setNotice({ text: error.message, tone: 'err' }); return }
+                setNotice({
+                  text: isHi ? `डीजल रीफिल दर्ज: ${l}L (₹${data?.totalCost ?? 0})।` : `Diesel refill logged: ${l}L (₹${data?.totalCost ?? 0}).`,
+                  tone: 'ok',
+                })
+                setRefill((s) => ({ ...s, note: '' }))
+              }}
+              className="grid gap-2 sm:grid-cols-4 items-end text-xs"
+            >
+              <label className="space-y-1">
+                <span className="font-medium text-green-900">{isHi ? 'मशीन' : 'Machine'}</span>
+                <select value={refill.machineUnitId} onChange={(e) => setRefill((s) => ({ ...s, machineUnitId: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2 text-xs">
+                  {fleetUnits.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="font-medium text-green-900">{isHi ? 'लीटर' : 'Litres'}</span>
+                <Input type="number" min="1" step="0.5" value={refill.litres} onChange={(e) => setRefill((s) => ({ ...s, litres: e.target.value }))} className="h-10 bg-white tabular-nums" />
+              </label>
+              <label className="space-y-1">
+                <span className="font-medium text-green-900">{isHi ? 'नोट' : 'Note'}</span>
+                <Input value={refill.note} onChange={(e) => setRefill((s) => ({ ...s, note: e.target.value }))} placeholder={isHi ? 'पर्ची #' : 'Slip #'} className="h-10 bg-white" />
+              </label>
+              <Button type="submit" className="h-10 bg-amber-600 hover:bg-amber-700 text-white font-semibold">{isHi ? 'रीफिल सेव' : 'Save Refill'}</Button>
+            </form>
+          </CardContent>
+        </Card>
 
         <div className="grid gap-5 lg:grid-cols-2">
           {jobs.map((job) => {
