@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AlertTriangle, CalendarClock, CloudRain, MessageCircle, PhoneCall, PhoneMissed, Plus, Users } from 'lucide-react'
+import { DayAvailabilityBoard } from '@/components/DayAvailabilityBoard'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -96,6 +97,15 @@ export function AdminHomePage() {
           <span>{breakdowns.map((b) => `${b.code} (${isHi ? b.labelHi : b.label})`).join(', ')}</span>
         </div>
       )}
+
+      {/* Staff/Owner Day Availability Board with Village Travel Time */}
+      <DayAvailabilityBoard
+        defaultDate={todayIso}
+        fleetUnits={fleetUnits}
+        operators={operators}
+        bookings={bookings}
+        lang={lang}
+      />
 
       {/* Schedule (Shows ALL Today + Upcoming by default so new farmer bookings ALWAYS appear!) */}
       <Card className="border-green-200">
