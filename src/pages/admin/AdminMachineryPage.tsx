@@ -40,22 +40,22 @@ export function AdminMachineryPage() {
           </h1>
           <p className="text-sm text-green-700">
             {isHi
-              ? `सभी ${fleetUnits.length} मशीनें · OpenStreetMap लाइव व्यू · डेमो चाल "Simulated" लेबल के साथ`
-              : `All ${fleetUnits.length} machines on OpenStreetMap · demo movement labelled "Simulated"`}
+              ? `सभी ${fleetUnits.length} मशीनें और उनकी वर्तमान स्थिति।`
+              : `All ${fleetUnits.length} machines and their current status.`}
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => setSimRunning((v) => !v)} className="border-amber-300 bg-amber-50 text-amber-900 gap-2">
           {simRunning ? <Pause className="size-4" /> : <Play className="size-4" />}
-          <span>{simRunning ? (isHi ? 'Simulated चाल रोकें' : 'Pause Simulated Movement') : (isHi ? 'Simulated चाल शुरू करें' : 'Resume Simulated Movement')}</span>
+          <span>{simRunning ? (isHi ? 'डेमो चाल रोकें' : 'Pause Demo Movement') : (isHi ? 'डेमो चाल शुरू करें' : 'Resume Demo Movement')}</span>
         </Button>
       </div>
 
-      {/* Leaflet + OpenStreetMap Live Fleet Map */}
+      {/* Live Fleet Map */}
       <Card className="border-green-200">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-lg text-green-900">{isHi ? 'इंदौर बेल्ट फ्लीट मैप (Leaflet + OpenStreetMap)' : 'Fleet Map (Leaflet + OpenStreetMap)'}</CardTitle>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Simulated</span>
+            <CardTitle className="text-lg text-green-900">{isHi ? 'फ्लीट मैप' : 'Fleet Map'}</CardTitle>
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Demo</span>
           </div>
           <CardDescription>
             {isHi ? 'हरा: चालू · पीला: सक्रिय/चलती हुई · लाल: ब्रेकडाउन।' : 'Green: Operational · Amber: Moving/Active · Red: Breakdown.'}
@@ -95,7 +95,7 @@ export function AdminMachineryPage() {
                 <p className="text-green-700 tabular-nums">{isHi ? 'इंजन:' : 'Engine:'} <strong>{u.engineHours}</strong> / {u.serviceDueHours} hrs ({hrsLeft} hrs {isHi ? 'बाकी' : 'left'})</p>
                 <p className="text-green-700">
                   {isHi ? 'अपडेट:' : 'Updated:'} {loc ? new Date(loc.updatedAt).toLocaleTimeString('en-IN') : '—'}{' '}
-                  {loc?.isSimulated && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">Simulated</span>}
+                  {loc?.isSimulated && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">Demo</span>}
                 </p>
                 {isOwner && (
                   <div className="flex gap-2 pt-1">

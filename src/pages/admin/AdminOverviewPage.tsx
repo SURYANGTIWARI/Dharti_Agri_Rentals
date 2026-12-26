@@ -85,8 +85,8 @@ export function AdminOverviewPage() {
       </div>
       <p className="text-xs text-green-700">
         {isHi
-          ? `एकल स्रोत जाँच (${cutoff} से ${todayIst} IST): चुकता ${formatINR(paidTotal)} + बकाया ${formatINR(totalDues)} = कुल आय ${formatINR(income)}।`
-          : `Reconciled from bill_items (${cutoff} to ${todayIst} IST): Paid ${formatINR(paidTotal)} + Due ${formatINR(totalDues)} = Billed ${formatINR(income)}.`}
+          ? `${cutoff} से ${todayIst}: चुकता ${formatINR(paidTotal)} + बकाया ${formatINR(totalDues)} = कुल बिल ${formatINR(income)}।`
+          : `${cutoff} to ${todayIst}: Paid ${formatINR(paidTotal)} + Due ${formatINR(totalDues)} = Billed ${formatINR(income)}.`}
       </p>
 
       <Card className="border-green-200">
@@ -134,7 +134,7 @@ export function AdminOverviewPage() {
               {isHi ? `कुल मासिक EMI: ${formatINR(totalMonthlyEmi)}` : `Monthly Total: ${formatINR(totalMonthlyEmi)}`}
             </span>
           </div>
-          <CardDescription>{isHi ? 'डेमो वित्त आंकड़े — केवल मालिक/स्टाफ के लिए।' : 'Sample demo EMI figures visible only to Owner/Staff.'}</CardDescription>
+          <CardDescription>{isHi ? 'डेमो आंकड़े · केवल मालिक के लिए।' : 'Demo figures · Owner only.'}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-3">
           {loanEmis.map((e) => (

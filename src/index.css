@@ -127,3 +127,31 @@
     overflow-x: clip;
   }
 }
+
+/* Seasonal theme tokens for DhartiFooter (keeps existing shadcn tokens untouched) */
+.dharti-footer {
+  --color-primary: #15803d;
+  --color-heading: #14532d;
+  --color-accent: #d97706;
+  --color-border: #bbf7d0;
+  --color-background: #ffffff;
+  --color-muted: #166534;
+}
+
+[data-season='kharif'] .dharti-footer {
+  --color-primary: #0f766e;
+  --color-heading: #134e4a;
+  --color-accent: #0284c7;
+  --color-border: #99f6e4;
+  --color-background: #ffffff;
+  --color-muted: #115e59;
+}
+
+[data-season='zaid'] .dharti-footer {
+  --color-primary: #b45309;
+  --color-heading: #78350f;
+  --color-accent: #d97706;
+  --color-border: #fde68a;
+  --color-background: #ffffff;
+  --color-muted: #92400e;
+}

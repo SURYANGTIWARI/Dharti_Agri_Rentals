@@ -6,8 +6,9 @@ import {
   type LoaderTriggerReason,
 } from '@/lib/loaderRules'
 
-// Exact verified duration of public/dharti-loader.gif (30 frames × 100ms)
-const GIF_DURATION_MS = 3000
+// Fallback safety duration if the video metadata/onEnded fails to fire
+const VIDEO_PLAYBACK_RATE = 1.5
+const VIDEO_FALLBACK_DURATION_MS = 6000
 const FADE_OUT_MS = 220
 
 // Module-level guard prevents StrictMode double-triggers during initial load
@@ -140,10 +141,10 @@ export function PageLoaderGate({ children }: PageLoaderGateProps) {
     if (reducedMotion) {
       scheduleFinish(runId, 250)
     } else {
-      // Safety fallback in case a cached GIF resolves before onLoad fires
+      // Safety fallback in case video autoplay is blocked or onEnded never fires
       safetyTimerRef.current = window.setTimeout(() => {
-        scheduleFinish(runId, GIF_DURATION_MS)
-      }, 450)
+        scheduleFinish(runId, 0)
+      }, VIDEO_FALLBACK_DURATION_MS)
     }
 
     return () => {
@@ -184,15 +185,29 @@ export function PageLoaderGate({ children }: PageLoaderGateProps) {
               className="h-auto w-[min(60vw,280px)] select-none object-contain"
             />
           ) : (
-            <img
+            <video
               key={runId}
-              src={`/dharti-loader.gif?run=${runId}`}
-              alt="Dharti Agri Rentals"
-              className="h-auto w-[min(88vw,560px)] sm:w-[min(78vw,680px)] lg:w-[min(64vw,740px)] select-none object-contain"
-              decoding="sync"
-              loading="eager"
-              draggable={false}
-              onLoad={() => scheduleFinish(runId, GIF_DURATION_MS)}
+              src="/dharti-loader.mp4"
+              autoPlay
+              muted
+              playsInline
+              preload="auto"
+              aria-label="Dharti Agri Rentals loading animation"
+              className="h-auto max-h-[82vh] w-[min(88vw,560px)] sm:w-[min(78vw,680px)] lg:w-[min(64vw,740px)] select-none object-contain"
+              onLoadedMetadata={(e) => {
+                e.currentTarget.playbackRate = VIDEO_PLAYBACK_RATE
+                const dur = e.currentTarget.duration
+                if (Number.isFinite(dur) && dur > 0) {
+                  if (safetyTimerRef.current !== null) window.clearTimeout(safetyTimerRef.current)
+                  safetyTimerRef.current = window.setTimeout(() => {
+                    scheduleFinish(runId, 0)
+                  }, Math.ceil((dur / VIDEO_PLAYBACK_RATE) * 1000) + 500)
+                }
+              }}
+              onPlay={(e) => {
+                e.currentTarget.playbackRate = VIDEO_PLAYBACK_RATE
+              }}
+              onEnded={() => scheduleFinish(runId, 0)}
               onError={() => scheduleFinish(runId, 0)}
             />
           )}

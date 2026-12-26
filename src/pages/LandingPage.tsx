@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tractor, Sprout, Package, MapPin, Search } from 'lucide-react'
+import { DhartiFooter } from '@/components/DhartiFooter'
 import { DhartiLogo } from '@/components/DhartiLogo'
 import { EquipmentGallery } from '@/components/EquipmentGallery'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
@@ -184,23 +185,9 @@ export function LandingPage() {
           </Card>
         </section>
 
-        {/* Footer */}
-        <footer className="mt-20 border-t border-green-200 dark:border-green-800 pt-8 text-center text-sm text-green-600 dark:text-green-400">
-          <div className="mb-3 flex justify-center">
-            <DhartiLogo size="sm" />
-          </div>
-          <p className="font-medium text-green-800 dark:text-green-200">
-            {t('home.footerTagline')}
-          </p>
-          <p className="mt-1 text-xs text-green-600 dark:text-green-400">
-            © 2026 Dharti Agri Rentals · {t('home.footerSub')} ·{' '}
-            <Link to="/login/admin" className="underline underline-offset-2 hover:text-green-800 dark:hover:text-green-200">
-              {t('home.adminLogin')}
-            </Link>
-          </p>
-        </footer>
       </div>
 
+      <DhartiFooter lang={lang} mode="landing" showAdminLink />
       <WhatsAppButton />
     </div>
   )

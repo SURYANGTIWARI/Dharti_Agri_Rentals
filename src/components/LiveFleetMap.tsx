@@ -81,7 +81,7 @@ export function LiveFleetMap({
       const opName = operatorByUnit[unit.id] ?? (isHi ? 'तय नहीं' : 'Unassigned')
       const jobText = activeJob ?? (isHi ? 'स्टैंडबाय' : 'Standby')
       const simTag = loc.isSimulated
-        ? `<span style="display:inline-block;margin-top:4px;background:#fef3c7;color:#92400e;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">${isHi ? 'Simulated (डेमो)' : 'Simulated'}</span>`
+        ? `<span style="display:inline-block;margin-top:4px;background:#fef3c7;color:#92400e;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">Demo</span>`
         : `<span style="display:inline-block;margin-top:4px;background:#dcfce7;color:#166534;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">Live GPS</span>`
 
       const popupHtml = `
@@ -109,7 +109,7 @@ export function LiveFleetMap({
   return (
     <div
       ref={containerRef}
-      aria-label="Live fleet OpenStreetMap view"
+      aria-label="Live fleet map"
       className="h-[360px] sm:h-[420px] w-full rounded-xl border border-green-200 overflow-hidden z-0"
     />
   )

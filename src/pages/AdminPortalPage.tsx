@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { MessageSquare, X } from 'lucide-react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AdminNavbar } from '@/components/AdminNavbar'
+import { DhartiFooter } from '@/components/DhartiFooter'
 import { AdminProvider, useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
 
@@ -23,9 +24,7 @@ function AdminShell() {
         <div className="mx-auto max-w-7xl px-4 pt-5 pb-14">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
-              {lang === 'hi'
-                ? 'लाइव Supabase डेटा · Simulated SMS और GPS'
-                : 'Live Supabase DB · Simulated SMS & Demo Movement'}
+              {lang === 'hi' ? 'डेमो SMS व मैप' : 'Demo SMS & Map'}
             </span>
           </div>
 
@@ -41,6 +40,8 @@ function AdminShell() {
             </motion.main>
           </AnimatePresence>
         </div>
+
+        <DhartiFooter lang={lang} mode="admin" />
 
         <AnimatePresence>
           {toast && (

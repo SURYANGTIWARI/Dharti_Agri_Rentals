@@ -84,7 +84,7 @@ export function AdminHomePage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'आज के काम' : "Today's Jobs"}</p><p className="text-2xl font-bold text-green-900 tabular-nums">{todayJobs.length}</p></CardContent></Card>
         <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'आने वाली बुकिंग' : 'Upcoming Bookings'}</p><p className="text-2xl font-bold text-green-900 tabular-nums">{upcomingJobs.length}</p></CardContent></Card>
-        <Card className="border-amber-200 bg-amber-50/50 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-amber-800">{isHi ? 'कतार (FCFS)' : 'Fair Queue'}</p><p className="text-2xl font-bold text-amber-900 tabular-nums">{queueJobs.length}</p></CardContent></Card>
+        <Card className="border-amber-200 bg-amber-50/50 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-amber-800">{isHi ? 'कतार' : 'Fair Queue'}</p><p className="text-2xl font-bold text-amber-900 tabular-nums">{queueJobs.length}</p></CardContent></Card>
         <Card className={`py-4 gap-1 ${breakdowns.length > 0 ? 'border-red-300 bg-red-50/60' : 'border-green-200'}`}><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'ब्रेकडाउन अलर्ट' : 'Breakdown Alerts'}</p><p className={`text-2xl font-bold tabular-nums ${breakdowns.length > 0 ? 'text-red-700' : 'text-green-900'}`}>{breakdowns.length}</p></CardContent></Card>
       </div>
 
@@ -146,7 +146,7 @@ export function AdminHomePage() {
         {/* Queue — matches Farmer get_fair_queue() partition (date + machine_type) */}
         <Card className="border-green-200">
           <CardHeader>
-            <div className="flex items-center gap-2"><Users className="size-5 text-green-700" /><CardTitle className="text-lg text-green-900">{isHi ? 'निष्पक्ष कतार (FCFS)' : 'Fair Queue (FCFS)'}</CardTitle></div>
+            <div className="flex items-center gap-2"><Users className="size-5 text-green-700" /><CardTitle className="text-lg text-green-900">{isHi ? 'निष्पक्ष कतार' : 'Fair Queue'}</CardTitle></div>
             <CardDescription className="text-xs">{isHi ? 'तारीख और मशीन के अनुसार पहले आओ, पहले पाओ क्रम (किसान डैशबोर्ड जैसा ही)।' : 'Ranked by request time per date & machine (matches Farmer view exactly).'}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">

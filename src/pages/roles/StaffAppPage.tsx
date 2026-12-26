@@ -189,7 +189,7 @@ function StaffAppContent() {
               {isHi ? 'स्टाफ डिस्पैच डेस्क' : 'Staff Dispatch Desk'}
             </h1>
             <p className="text-sm text-green-700">
-              {isHi ? `${fleetUnits.length} मशीनें · ${operators.length} ऑपरेटर · लाइव Supabase डेटा` : `${fleetUnits.length} machines · ${operators.length} operators · Live Supabase DB`}
+              {isHi ? `${fleetUnits.length} मशीनें · ${operators.length} ऑपरेटर` : `${fleetUnits.length} machines · ${operators.length} operators`}
             </p>
           </div>
           <Button type="button" size="lg" onClick={() => void handleRainReschedule()} className="h-11 bg-amber-600 hover:bg-amber-700 text-white font-semibold gap-2">
@@ -275,7 +275,7 @@ function StaffAppContent() {
 
         {tab === 'queue' && (
           <Card className="border-green-200">
-            <CardHeader><CardTitle className="text-lg text-green-900">{isHi ? 'निष्पक्ष कतार (FCFS)' : 'Fair Queue (FCFS)'}</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg text-green-900">{isHi ? 'निष्पक्ष कतार' : 'Fair Queue'}</CardTitle></CardHeader>
             <CardContent className="space-y-2">
               {queueList.map((q, idx) => (
                 <div key={q.id} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-sm">

@@ -4,8 +4,10 @@ import { AlertCircle, KeyRound, Loader2, Phone, ShieldCheck, UserPlus } from 'lu
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { AuthVideoBackdrop } from '@/components/AuthVideoBackdrop'
 import { DhartiLogo } from '@/components/DhartiLogo'
 import { FarmerLanguageSwitcher } from '@/components/FarmerLanguageSwitcher'
+import { WhatsAppButton } from '@/components/WhatsAppButton'
 import { triggerAuthSuccessLoader } from '@/lib/loaderRules'
 import { INDORE_VILLAGES, getVillageDisplayName } from '@/lib/scheduling'
 import { supabase } from '@/lib/supabase'
@@ -127,21 +129,23 @@ export function FarmerLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50 dark:from-green-950 dark:via-emerald-950 dark:to-teal-950 px-4 py-8">
-      <div className="mx-auto max-w-md space-y-6">
+    <AuthVideoBackdrop>
+      <div className="w-full max-w-md space-y-5">
         <div className="flex items-center justify-between gap-3">
-          <DhartiLogo size="sm" to="/" />
-          <FarmerLanguageSwitcher lang={lang} onChange={setLang} />
+          <div className="rounded-xl border border-white/50 bg-white/65 px-2.5 py-1 shadow-md backdrop-blur-md">
+            <DhartiLogo size="sm" to="/" />
+          </div>
+          <FarmerLanguageSwitcher lang={lang} onChange={setLang} frosted />
         </div>
 
-        <Card className="border-green-200 dark:border-green-800 shadow-md">
+        <Card className="border-white/50 bg-white/65 shadow-2xl backdrop-blur-md">
           <CardHeader className="space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-green-50 p-1 dark:bg-green-950/70">
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-white/55 p-1 backdrop-blur-sm">
               <button
                 type="button"
                 onClick={() => { setMode('login'); setError(null) }}
                 className={`h-9 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
-                  mode === 'login' ? 'bg-green-600 text-white shadow-xs' : 'text-green-800 hover:bg-green-100/70'
+                  mode === 'login' ? 'bg-green-600 text-white shadow-xs' : 'text-green-950 hover:bg-white/60'
                 }`}
               >
                 {isHi ? 'किसान लॉगिन' : 'Farmer Login'}
@@ -150,22 +154,22 @@ export function FarmerLoginPage() {
                 type="button"
                 onClick={() => { setMode('signup'); setError(null) }}
                 className={`h-9 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
-                  mode === 'signup' ? 'bg-green-600 text-white shadow-xs' : 'text-green-800 hover:bg-green-100/70'
+                  mode === 'signup' ? 'bg-green-600 text-white shadow-xs' : 'text-green-950 hover:bg-white/60'
                 }`}
               >
                 {isHi ? 'नया खाता' : 'Sign Up'}
               </button>
             </div>
             <div>
-              <CardTitle className="text-xl text-green-900 dark:text-green-100">
+              <CardTitle className="text-xl text-green-950">
                 {mode === 'signup'
                   ? isHi ? 'किसान खाता बनाएं' : 'Create Farmer Account'
                   : isHi ? 'किसान पोर्टल में लॉगिन करें' : 'Sign in to Farmer Portal'}
               </CardTitle>
-              <CardDescription className="text-green-700 dark:text-green-300 mt-1">
+              <CardDescription className="text-green-900 mt-1 font-medium">
                 {mode === 'signup'
-                  ? isHi ? 'केवल किसान खुद नया खाता बना सकते हैं।' : 'Only farmers can self-register. Staff & operators are added by the Owner.'
-                  : isHi ? 'Supabase Auth से सुरक्षित लॉगिन (पासवर्ड या डेमो OTP)।' : 'Secured by Supabase Auth & Row Level Security.'}
+                  ? isHi ? 'एक मिनट में अपना किसान खाता बनाएं।' : 'Create your farmer account in under a minute.'
+                  : isHi ? 'मशीन बुक करने और बिल देखने के लिए लॉगिन करें।' : 'Book machines, track jobs, and view bills.'}
               </CardDescription>
             </div>
           </CardHeader>
@@ -296,18 +300,14 @@ export function FarmerLoginPage() {
               </Button>
             </form>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 space-y-1">
-              <p className="font-semibold">{isHi ? 'डेमो किसान खाता:' : 'Demo Farmer Account:'}</p>
-              <p className="font-mono">farmer@dharti.demo (or 9826144210) / farmer123</p>
-            </div>
-
-            <div className="flex items-center justify-between pt-1 text-xs text-green-700">
+            <div className="flex items-center justify-between pt-1 text-xs font-medium text-green-950">
               <Link to="/" className="hover:underline">← {isHi ? 'होम पेज' : 'Back to Home'}</Link>
-              <Link to="/login/admin" className="font-semibold text-green-800 hover:underline">{isHi ? 'एडमिन लॉगिन →' : 'Admin Login →'}</Link>
+              <Link to="/login/admin" className="font-semibold text-green-950 hover:underline">{isHi ? 'एडमिन लॉगिन →' : 'Admin Login →'}</Link>
             </div>
           </CardContent>
         </Card>
       </div>
-    </div>
+      <WhatsAppButton />
+    </AuthVideoBackdrop>
   )
 }

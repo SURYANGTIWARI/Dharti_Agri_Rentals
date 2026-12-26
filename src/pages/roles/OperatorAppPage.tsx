@@ -3,6 +3,7 @@ import { AlertCircle, Camera, CheckCircle2, Clock, CloudOff, Fuel, Gauge, Locate
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { DhartiFooter } from '@/components/DhartiFooter'
 import { RoleHeader } from '@/components/RoleHeader'
 import { RoleRouteGuard } from '@/components/RoleRouteGuard'
 import { MACHINE_LISTINGS } from '@/data/farmerDemoData'
@@ -332,8 +333,8 @@ function OperatorWorkspaceContent() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-green-900">
               {isHi ? 'मेरे सौंपे गए काम' : 'My Assigned Jobs'}
             </h1>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-              {isHi ? 'Supabase RLS · केवल आपके काम' : 'Supabase RLS · Assigned to you only'}
+            <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">
+              {isHi ? 'केवल आपके सौंपे गए काम' : 'Your assigned jobs'}
             </span>
           </div>
           <p className="text-sm text-green-700">{isHi ? user?.nameHi : user?.name}</p>
@@ -488,6 +489,7 @@ function OperatorWorkspaceContent() {
           })}
         </div>
       </main>
+      <DhartiFooter lang={lang} mode="operator" />
     </div>
   )
 }

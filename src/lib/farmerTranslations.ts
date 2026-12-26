@@ -2,7 +2,7 @@ import type { FarmerLang } from '@/types/farmer'
 
 export const farmerText = {
   en: {
-    demoBadge: 'Demo Data · Simulated SMS & Payments',
+    demoBadge: 'Demo SMS & Payments',
     nav: {
       home: 'Home',
       machinery: 'Machinery',
@@ -155,7 +155,7 @@ export const farmerText = {
     } as Record<string, string>,
   },
   hi: {
-    demoBadge: 'डेमो डेटा · नकली SMS और भुगतान',
+    demoBadge: 'डेमो SMS व भुगतान',
     nav: {
       home: 'होम',
       machinery: 'मशीनें',

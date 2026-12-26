@@ -119,7 +119,7 @@ function OwnerAppContent() {
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-green-900">{isHi ? 'मालिक नियंत्रण कक्ष' : 'Owner Business Console'}</h1>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{isHi ? 'लाइव Supabase डेटा' : 'Live Supabase DB'}</span>
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{isHi ? 'डेमो आंकड़े' : 'Demo'}</span>
           </div>
           <p className="text-sm text-green-700">{fleet.length} {isHi ? 'मशीनें' : 'machines'} · {operators.length} {isHi ? 'ऑपरेटर' : 'operators'}</p>
         </div>

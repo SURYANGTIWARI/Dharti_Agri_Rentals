@@ -10,9 +10,11 @@ const OPTIONS: { code: FarmerLang; native: string }[] = [
 export function FarmerLanguageSwitcher({
   lang,
   onChange,
+  frosted = false,
 }: {
   lang: FarmerLang
   onChange: (lang: FarmerLang) => void
+  frosted?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -42,7 +44,11 @@ export function FarmerLanguageSwitcher({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Switch language"
-        className="flex items-center gap-1.5 rounded-full border border-green-200 dark:border-green-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-medium text-green-800 dark:text-green-200 hover:border-green-400 dark:hover:border-green-500 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 cursor-pointer"
+        className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium text-green-950 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 cursor-pointer ${
+          frosted
+            ? 'border-white/50 bg-white/65 backdrop-blur-md hover:bg-white/75'
+            : 'border-green-200 dark:border-green-700 bg-white dark:bg-slate-900 text-green-800 dark:text-green-200 hover:border-green-400 dark:hover:border-green-500'
+        }`}
       >
         <Globe className="size-4 flex-shrink-0" />
         <span className="hidden sm:inline">{current.native}</span>

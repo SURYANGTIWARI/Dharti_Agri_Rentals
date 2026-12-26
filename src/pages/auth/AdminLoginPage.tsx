@@ -4,6 +4,7 @@ import { AlertCircle, Loader2, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { AuthVideoBackdrop } from '@/components/AuthVideoBackdrop'
 import { DhartiLogo } from '@/components/DhartiLogo'
 import { FarmerLanguageSwitcher } from '@/components/FarmerLanguageSwitcher'
 import { triggerAuthSuccessLoader } from '@/lib/loaderRules'
@@ -55,25 +56,27 @@ export function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50 dark:from-green-950 dark:via-emerald-950 dark:to-teal-950 px-4 py-8">
-      <div className="mx-auto max-w-md space-y-6">
+    <AuthVideoBackdrop>
+      <div className="w-full max-w-md space-y-5">
         <div className="flex items-center justify-between gap-3">
-          <DhartiLogo size="sm" to="/" />
-          <FarmerLanguageSwitcher lang={lang} onChange={setLang} />
+          <div className="rounded-xl border border-white/50 bg-white/65 px-2.5 py-1 shadow-md backdrop-blur-md">
+            <DhartiLogo size="sm" to="/" />
+          </div>
+          <FarmerLanguageSwitcher lang={lang} onChange={setLang} frosted />
         </div>
 
-        <Card className="border-green-200 dark:border-green-800 shadow-md">
+        <Card className="border-white/50 bg-white/65 shadow-2xl backdrop-blur-md">
           <CardHeader className="space-y-1.5">
-            <div className="inline-flex size-10 items-center justify-center rounded-lg bg-green-100 text-green-700">
+            <div className="inline-flex size-10 items-center justify-center rounded-lg bg-white/75 text-green-800">
               <Lock className="size-5" />
             </div>
-            <CardTitle className="text-xl text-green-900">
+            <CardTitle className="text-xl text-green-950">
               {isHi ? 'एडमिन लॉगिन' : 'Admin Login'}
             </CardTitle>
-            <CardDescription className="text-green-700">
+            <CardDescription className="text-green-900 font-medium">
               {isHi
-                ? 'मालिक, स्टाफ और ऑपरेटर के लिए। Supabase Auth और RLS से सुरक्षित।'
-                : 'For Owner, Staff, and Operator accounts only. Secured by Supabase Auth & Row Level Security.'}
+                ? 'मालिक, स्टाफ और ऑपरेटर के लिए।'
+                : 'For Owner, Staff, and Operator accounts.'}
             </CardDescription>
           </CardHeader>
 
@@ -100,20 +103,13 @@ export function AdminLoginPage() {
               </Button>
             </form>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 space-y-1">
-              <p className="font-semibold">{isHi ? 'डेमो एडमिन खाते:' : 'Demo Admin Accounts:'}</p>
-              <p className="font-mono">Owner: owner@dharti.demo / owner123</p>
-              <p className="font-mono">Staff: staff@dharti.demo / staff123</p>
-              <p className="font-mono">Operator: operator1@dharti.demo / operator123</p>
-            </div>
-
-            <div className="flex items-center justify-between pt-1 text-xs text-green-700">
+            <div className="flex items-center justify-between pt-1 text-xs font-medium text-green-950">
               <Link to="/" className="hover:underline">← {isHi ? 'होम पेज' : 'Back to Home'}</Link>
-              <Link to="/login/farmer" className="font-semibold text-green-800 hover:underline">{isHi ? 'किसान लॉगिन →' : 'Farmer Login →'}</Link>
+              <Link to="/login/farmer" className="font-semibold text-green-950 hover:underline">{isHi ? 'किसान लॉगिन →' : 'Farmer Login →'}</Link>
             </div>
           </CardContent>
         </Card>
       </div>
-    </div>
+    </AuthVideoBackdrop>
   )
 }
