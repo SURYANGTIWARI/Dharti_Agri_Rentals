@@ -11,7 +11,7 @@ import { FarmerMachineryPage } from '@/pages/farmer/FarmerMachineryPage'
 import { FarmerBookingsPage } from '@/pages/farmer/FarmerBookingsPage'
 import { FarmerPaymentsPage } from '@/pages/farmer/FarmerPaymentsPage'
 import { FarmerToolsPage } from '@/pages/farmer/FarmerToolsPage'
-import { AdminPortalPage } from '@/pages/AdminPortalPage'
+import { AdminPortalPage, OwnerOnlyRoute } from '@/pages/AdminPortalPage'
 import { AdminHomePage } from '@/pages/admin/AdminHomePage'
 import { AdminMachineryPage } from '@/pages/admin/AdminMachineryPage'
 import { AdminFarmersPage } from '@/pages/admin/AdminFarmersPage'
@@ -45,9 +45,9 @@ export function App() {
               <Route index element={<AdminHomePage />} />
               <Route path="machinery" element={<AdminMachineryPage />} />
               <Route path="farmers" element={<AdminFarmersPage />} />
-              <Route path="overview" element={<AdminOverviewPage />} />
+              <Route path="overview" element={<OwnerOnlyRoute><AdminOverviewPage /></OwnerOnlyRoute>} />
               <Route path="bills" element={<AdminBillsPage />} />
-              <Route path="reports" element={<AdminReportsPage />} />
+              <Route path="reports" element={<OwnerOnlyRoute><AdminReportsPage /></OwnerOnlyRoute>} />
             </Route>
             <Route path="/owner" element={<Navigate to="/admin" replace />} />
             <Route path="/staff" element={<Navigate to="/admin" replace />} />

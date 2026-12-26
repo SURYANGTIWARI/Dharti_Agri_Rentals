@@ -1,3 +1,4 @@
+import { addDaysIST, getTodayIST } from '@/lib/dateUtils'
 import { getSeasonForDate } from '@/lib/scheduling'
 import type {
   BillJobItem,
@@ -213,20 +214,13 @@ export const BASE_VILLAGE_DUES: Record<string, number> = {
   Rau: 1800,
 }
 
-// Demo date helpers relative to today so bookings always look current
-const today = new Date()
-const addDaysISO = (days: number) => {
-  const d = new Date(today)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
-}
-
-export const TODAY_ISO = addDaysISO(0)
-export const TOMORROW_ISO = addDaysISO(1)
-export const NEXT_DAY_ISO = addDaysISO(2)
-export const YESTERDAY_ISO = addDaysISO(-1)
-export const FIVE_DAYS_AGO_ISO = addDaysISO(-5)
-export const TWO_DAYS_AGO_ISO = addDaysISO(-2)
+// Demo date helpers in India Standard Time (Asia/Kolkata)
+export const TODAY_ISO = getTodayIST()
+export const TOMORROW_ISO = addDaysIST(1, TODAY_ISO)
+export const NEXT_DAY_ISO = addDaysIST(2, TODAY_ISO)
+export const YESTERDAY_ISO = addDaysIST(-1, TODAY_ISO)
+export const FIVE_DAYS_AGO_ISO = addDaysIST(-5, TODAY_ISO)
+export const TWO_DAYS_AGO_ISO = addDaysIST(-2, TODAY_ISO)
 
 export const INITIAL_BOOKINGS: BookingRecord[] = [
   // Other farmer already holds Tractor #1 + Operator #1 tomorrow morning in Depalpur

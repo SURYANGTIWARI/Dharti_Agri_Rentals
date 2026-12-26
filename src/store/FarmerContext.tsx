@@ -103,6 +103,7 @@ interface FarmerContextValue {
   }) => Promise<{
     available: boolean
     assignedMachineId: string
+    assignedTractorId?: string | null
     assignedOperatorId: string
     travelMinutes: number
     reason?: string
@@ -191,6 +192,7 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
           farmerLabel: b.farmer_label,
           machineTypeId: b.machine_type_id as MachineTypeId,
           machineUnitId: b.machine_unit_id,
+          tractorUnitId: b.tractor_unit_id ?? null,
           operatorId: b.operator_id,
           fieldId: b.field_id ?? '',
           fieldName: b.field_name,
@@ -209,12 +211,18 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
           conflictReason: b.conflict_reason ?? undefined,
           conflictReasonHi: b.conflict_reason_hi ?? undefined,
           strawReaperSuggested: Boolean(b.straw_reaper_suggested),
+          waitingMinutes: Number(b.waiting_minutes ?? 0),
+          waitingReason: b.waiting_reason ?? null,
+          waitingRatePerHour: b.waiting_rate_per_hour ?? null,
+          waitingCharge: Number(b.waiting_charge ?? 0),
           operatorReport: rep
             ? {
                 startMeter: Number(rep.start_meter),
                 endMeter: Number(rep.end_meter),
                 hoursWorked: Number(rep.hours_worked),
                 completedAcres: Number(rep.completed_acres),
+                waitingMinutes: Number(rep.waiting_minutes ?? 0),
+                waitingReason: rep.waiting_reason ?? undefined,
                 photoUrl: rep.photo_url,
                 photoCaption: rep.photo_caption,
                 photoCaptionHi: rep.photo_caption_hi ?? undefined,

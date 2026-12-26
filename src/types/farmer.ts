@@ -98,7 +98,7 @@ export interface SparePart {
 
 export interface ServiceRequest {
   id: string
-  channel: 'Call' | 'WhatsApp'
+  channel: 'Call' | 'WhatsApp' | 'Missed Call'
   farmerName: string
   farmerNameHi: string
   phone: string
@@ -128,6 +128,8 @@ export interface OperatorReport {
   completedAcres: number
   dieselLitres?: number
   dieselCost?: number
+  waitingMinutes?: number
+  waitingReason?: string
   photoUrl: string
   photoCaption: string
   photoCaptionHi?: string
@@ -142,6 +144,7 @@ export interface BookingRecord {
   farmerLabel: string // masked/demo name for queue transparency
   machineTypeId: MachineTypeId
   machineUnitId: string
+  tractorUnitId?: string | null
   operatorId: string
   fieldId: string
   fieldName: string
@@ -164,6 +167,22 @@ export interface BookingRecord {
   isGroupBooking?: boolean
   groupSize?: number
   agreedRate?: number
+  waitingMinutes?: number
+  waitingReason?: string | null
+  waitingRatePerHour?: number | null
+  waitingCharge?: number
+}
+
+export interface LoanEmiRecord {
+  id: string
+  machineUnitId: string
+  lenderName: string
+  lenderNameHi: string
+  monthlyEmi: number
+  remainingMonths: number
+  nextDueDate: string
+  paidThisMonth: boolean
+  isDemo: boolean
 }
 
 export interface BillJobItem {

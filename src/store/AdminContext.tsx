@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { TODAY_ISO } from '@/data/farmerDemoData'
+import { getTodayIST } from '@/lib/dateUtils'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/store/AuthContext'
 import type {
   BookingRecord,
   FleetUnit,
+  LoanEmiRecord,
   MachineTypeId,
   Operator,
   PaymentMethod,
@@ -106,6 +107,9 @@ interface AdminContextValue {
   requests: ServiceRequest[]
   locations: MachineLocationRow[]
   villageDues: { village: string; amount: number }[]
+  loanEmis: LoanEmiRecord[]
+  waitingRatePerHour: number
+  groupAgreedRates: Record<string, number>
   toast: AdminToast | null
   clearToast: () => void
   refreshAll: () => Promise<void>
@@ -115,6 +119,32 @@ interface AdminContextValue {
   advanceSubsidy: (unit: FleetUnit) => Promise<void>
   rainReschedule: (dateIso: string) => Promise<void>
   dismissRequest: (reqId: string) => Promise<void>
+  convertRequestToBooking: (reqId: string, agreedRate?: number | null) => Promise<void>
+  createServiceRequest: (input: {
+    channel: 'Call' | 'WhatsApp' | 'Missed Call'
+    farmerName: string
+    phone: string
+    village: string
+    machineTypeId: MachineTypeId
+    acres: number
+    preferredDate: string
+    slotId: string
+    note: string
+  }) => Promise<void>
+  createGroupBooking: (input: {
+    sarpanchName: string
+    village: string
+    machineTypeId: MachineTypeId
+    groupSize: number
+    totalAcres: number
+    bookingDate: string
+    slotId: string
+    agreedRate?: number | null
+  }) => Promise<void>
+  setGroupAgreedRate: (machineTypeId: MachineTypeId, rate: number) => Promise<void>
+  setWaitingRate: (rate: number) => Promise<void>
+  toggleLoanEmiPaid: (emi: LoanEmiRecord) => Promise<void>
+  runDailyPaymentReminders: () => Promise<{ sentCount: number; skippedCount: number }>
   sendPaymentReminder: (farmer: AdminFarmerRow, dueAmount: number) => Promise<void>
   checkoutTool: (farmerId: string, toolId: string, days: number) => Promise<void>
   returnTool: (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string) => Promise<void>
@@ -140,6 +170,9 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [locations, setLocations] = useState<MachineLocationRow[]>([])
   const [villageDues, setVillageDues] = useState<{ village: string; amount: number }[]>([])
+  const [loanEmis, setLoanEmis] = useState<LoanEmiRecord[]>([])
+  const [waitingRatePerHour, setWaitingRatePerHour] = useState<number>(0)
+  const [groupAgreedRates, setGroupAgreedRates] = useState<Record<string, number>>({})
   const [toast, setToast] = useState<AdminToast | null>(null)
 
   const notify = useCallback((text: string, tone: AdminToast['tone'] = 'success') => {
@@ -155,36 +188,45 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const refreshAll = useCallback(async () => {
     if (!user || !['owner', 'staff'].includes(user.role)) return
     try {
-      const [flRes, opRes, fmRes, fdRes, bkRes, blRes, pmRes, dsRes, trRes, spRes, rqRes, locRes, vdRes] =
+      const isOwner = user.role === 'owner'
+      const [flRes, opRes, fmRes, fdRes, bkRes, blRes, pmRes, dsRes, trRes, spRes, rqRes, locRes, vdRes, emiRes, setRes] =
         await Promise.all([
-          supabase.from('fleet_units').select('*').order('code'),
-          supabase.from('operators').select('*').order('id'),
+          isOwner
+            ? supabase.from('fleet_units').select('*').order('code')
+            : supabase.from('fleet_units').select('id, code, machine_type_id, label, label_hi, home_village, status, engine_hours, service_due_hours').order('code'),
+          isOwner
+            ? supabase.from('operators').select('*').order('id')
+            : supabase.rpc('get_operators_safe'),
           supabase.from('farmers').select('*').order('created_at', { ascending: false }),
           supabase.from('fields').select('*').order('id'),
           supabase.from('bookings').select('*').order('booking_date', { ascending: false }).order('created_at', { ascending: false }),
           supabase.from('bill_items').select('*').order('bill_date', { ascending: false }),
           supabase.from('payments').select('*').order('created_at', { ascending: false }),
-          supabase.from('diesel_entries').select('*').order('entry_date', { ascending: false }),
+          isOwner ? supabase.from('diesel_entries').select('*').order('entry_date', { ascending: false }) : Promise.resolve({ data: [] }),
           supabase.from('tool_rentals').select('*, farmers(name)').order('created_at', { ascending: false }),
           supabase.from('spare_parts').select('*').order('id'),
           supabase.from('service_requests').select('*').order('received_at', { ascending: false }),
           supabase.from('machine_locations').select('*'),
-          supabase.rpc('get_village_dues'),
+          isOwner ? supabase.rpc('get_village_dues') : Promise.resolve({ data: [] }),
+          isOwner ? supabase.from('loan_emis').select('*').order('next_due_date') : Promise.resolve({ data: [] }),
+          supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
         ])
 
-      setFleetUnits((flRes.data ?? []).map((u) => ({
-        id: u.id, code: u.code, machineTypeId: u.machine_type_id as MachineTypeId,
-        label: u.label, labelHi: u.label_hi, homeVillage: u.home_village, status: u.status,
-        engineHours: Number(u.engine_hours), serviceDueHours: Number(u.service_due_hours),
-        dieselCostTotal: u.diesel_cost_total, maintenanceCostTotal: u.maintenance_cost_total,
-        baseRevenueTotal: u.base_revenue_total, utilizationPct: u.utilization_pct,
-        subsidyEligible: Boolean(u.subsidy_eligible), purchaseCost: u.purchase_cost ?? undefined,
-        subsidyRatePct: u.subsidy_rate_pct ?? undefined, subsidyStatus: u.subsidy_status ?? undefined,
+      setFleetUnits(((flRes.data ?? []) as Array<Record<string, unknown>>).map((u) => ({
+        id: String(u.id), code: String(u.code), machineTypeId: u.machine_type_id as MachineTypeId,
+        label: String(u.label), labelHi: String(u.label_hi ?? u.label), homeVillage: String(u.home_village),
+        status: u.status as 'Operational' | 'Breakdown',
+        engineHours: Number(u.engine_hours ?? 0), serviceDueHours: Number(u.service_due_hours ?? 0),
+        dieselCostTotal: Number(u.diesel_cost_total ?? 0), maintenanceCostTotal: Number(u.maintenance_cost_total ?? 0),
+        baseRevenueTotal: Number(u.base_revenue_total ?? 0), utilizationPct: Number(u.utilization_pct ?? 0),
+        subsidyEligible: Boolean(u.subsidy_eligible), purchaseCost: u.purchase_cost ? Number(u.purchase_cost) : undefined,
+        subsidyRatePct: u.subsidy_rate_pct ? Number(u.subsidy_rate_pct) : undefined,
+        subsidyStatus: u.subsidy_status as FleetUnit['subsidyStatus'],
       })))
-      setOperators((opRes.data ?? []).map((o) => ({
-        id: o.id, name: o.name, nameHi: o.name_hi, phone: o.phone,
-        homeVillage: o.home_village, specializations: o.specializations as MachineTypeId[],
-        hourlyPayRate: o.hourly_pay_rate, hoursLogged: Number(o.hours_logged),
+      setOperators(((opRes.data ?? []) as Array<Record<string, unknown>>).map((o) => ({
+        id: String(o.id), name: String(o.name), nameHi: String(o.name_hi ?? o.name), phone: String(o.phone),
+        homeVillage: String(o.home_village), specializations: (o.specializations ?? []) as MachineTypeId[],
+        hourlyPayRate: Number(o.hourly_pay_rate ?? 0), hoursLogged: Number(o.hours_logged ?? 0),
       })))
       setFarmers((fmRes.data ?? []).map((f) => ({
         id: f.id, profileId: f.profile_id, name: f.name, nameHi: f.name_hi,
@@ -197,6 +239,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       setBookings((bkRes.data ?? []).map((b) => ({
         id: b.id, farmerId: b.farmer_id, isOwnBooking: false, farmerLabel: b.farmer_label,
         machineTypeId: b.machine_type_id as MachineTypeId, machineUnitId: b.machine_unit_id,
+        tractorUnitId: b.tractor_unit_id ?? null,
         operatorId: b.operator_id, fieldId: b.field_id ?? '', fieldName: b.field_name,
         village: b.village, crop: b.crop, acres: Number(b.acres), date: b.booking_date,
         slotId: b.slot_id, startMin: b.start_min, endMin: b.end_min, status: b.status,
@@ -249,6 +292,20 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       setVillageDues((vdRes.data ?? []).map((v: { village: string; amount: number }) => ({
         village: v.village, amount: Number(v.amount),
       })))
+      setLoanEmis((emiRes.data ?? []).map((e) => ({
+        id: e.id, machineUnitId: e.machine_unit_id, lenderName: e.lender_name,
+        lenderNameHi: e.lender_name_hi, monthlyEmi: e.monthly_emi,
+        remainingMonths: e.remaining_months, nextDueDate: e.next_due_date,
+        paidThisMonth: Boolean(e.paid_this_month), isDemo: Boolean(e.is_demo),
+      })))
+      setWaitingRatePerHour(Number(setRes.data?.waiting_rate_per_hour ?? 0))
+      const rawRates = (setRes.data?.group_agreed_rates ?? {}) as Record<string, unknown>
+      const normalizedRates: Record<string, number> = {}
+      for (const [k, v] of Object.entries(rawRates)) {
+        const n = Number(v)
+        if (Number.isFinite(n) && n > 0) normalizedRates[k] = n
+      }
+      setGroupAgreedRates(normalizedRates)
     } catch (err) {
       console.error('Admin load failed:', err)
     } finally {
@@ -264,9 +321,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const toggleBreakdown = useCallback(async (u: FleetUnit) => {
     const next = u.status === 'Operational' ? 'Breakdown' : 'Operational'
-    const { error } = await supabase.from('fleet_units').update({ status: next }).eq('id', u.id)
+    const { data, error } = await supabase.rpc('record_breakdown_and_notify', {
+      p_machine_unit_id: u.id,
+      p_status: next,
+    })
     if (error) { notify(error.message, 'error'); return }
-    notify(isHi ? `${u.code} स्थिति: ${next}` : `${u.code} marked ${next}`, next === 'Breakdown' ? 'warning' : 'success')
+    const count = Number(data?.notifiedCount ?? 0)
+    notify(
+      next === 'Breakdown'
+        ? (isHi ? `${u.code} ब्रेकडाउन दर्ज। ${count} प्रतीक्षारत किसानों को डेमो SMS भेजा गया।` : `${u.code} marked Breakdown. Demo SMS sent to ${count} waiting farmer(s).`)
+        : (isHi ? `${u.code} वापस चालू किया गया।` : `${u.code} restored to Operational.`),
+      next === 'Breakdown' ? 'warning' : 'success',
+    )
     await refreshAll()
   }, [isHi, notify, refreshAll])
 
@@ -314,6 +380,132 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     await refreshAll()
   }, [refreshAll])
 
+  const convertRequestToBooking = useCallback(async (reqId: string, agreedRate?: number | null) => {
+    const { data, error } = await supabase.rpc('create_booking_from_request', {
+      p_request_id: reqId,
+      p_agreed_rate: agreedRate ?? null,
+    })
+    if (error) { notify(error.message, 'error'); return }
+    notify(
+      isHi
+        ? `अनुरोध से बुकिंग ${data.bookingId} बन गई (${data.status})।`
+        : `Converted ${reqId} to booking ${data.bookingId} (${data.status}).`,
+      data.status === 'Queued' ? 'warning' : 'success',
+    )
+    await refreshAll()
+  }, [isHi, notify, refreshAll])
+
+  const createServiceRequest = useCallback(async (input: {
+    channel: 'Call' | 'WhatsApp' | 'Missed Call'
+    farmerName: string
+    phone: string
+    village: string
+    machineTypeId: MachineTypeId
+    acres: number
+    preferredDate: string
+    slotId: string
+    note: string
+  }) => {
+    const id = `REQ-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+    const { error } = await supabase.from('service_requests').insert({
+      id,
+      channel: input.channel,
+      farmer_name: input.farmerName,
+      farmer_name_hi: input.farmerName,
+      phone: input.phone,
+      village: input.village,
+      machine_type_id: input.machineTypeId,
+      acres: input.acres,
+      preferred_date: input.preferredDate,
+      slot_id: input.slotId,
+      note: input.note || `${input.channel} booking enquiry`,
+      note_hi: input.note || `${input.channel} बुकिंग अनुरोध`,
+      status: 'Pending',
+    })
+    if (error) { notify(error.message, 'error'); return }
+    notify(isHi ? `${input.channel} अनुरोध ${id} जोड़ा गया।` : `${input.channel} request ${id} logged.`)
+    await refreshAll()
+  }, [isHi, notify, refreshAll])
+
+  const createGroupBooking = useCallback(async (input: {
+    sarpanchName: string
+    village: string
+    machineTypeId: MachineTypeId
+    groupSize: number
+    totalAcres: number
+    bookingDate: string
+    slotId: string
+    agreedRate?: number | null
+  }) => {
+    const { data, error } = await supabase.rpc('create_group_booking', {
+      p_sarpanch_name: input.sarpanchName,
+      p_village: input.village,
+      p_machine_type_id: input.machineTypeId,
+      p_group_size: input.groupSize,
+      p_total_acres: input.totalAcres,
+      p_booking_date: input.bookingDate,
+      p_slot_id: input.slotId,
+      p_agreed_rate: user?.role === 'owner' ? (input.agreedRate ?? null) : null,
+    })
+    if (error) { notify(error.message, 'error'); return }
+    notify(
+      isHi
+        ? `सरपंच समूह बुकिंग ${data.id} बन गई (${data.status}, तय दर ₹${data.agreedRate})।`
+        : `Group booking ${data.id} created (${data.status}, agreed rate ₹${data.agreedRate}).`,
+      data.status === 'Queued' ? 'warning' : 'success',
+    )
+    await refreshAll()
+  }, [isHi, notify, refreshAll, user?.role])
+
+  const setGroupAgreedRate = useCallback(async (machineTypeId: MachineTypeId, rate: number) => {
+    const { data, error } = await supabase.rpc('set_group_agreed_rate', {
+      p_machine_type_id: machineTypeId,
+      p_rate: Math.round(rate),
+    })
+    if (error) { notify(error.message, 'error'); return }
+    const nextRates = (data?.groupAgreedRates ?? {}) as Record<string, number>
+    setGroupAgreedRates(nextRates)
+    notify(
+      rate > 0
+        ? (isHi ? `समूह बुकिंग तय दर सेव: ₹${Math.round(rate)}` : `Saved Owner agreed group rate: ₹${Math.round(rate)}`)
+        : (isHi ? `समूह बुकिंग तय दर हटाई गई।` : `Cleared agreed group rate.`),
+    )
+  }, [isHi, notify])
+
+  const setWaitingRate = useCallback(async (rate: number) => {
+    const { error } = await supabase.rpc('set_waiting_rate', { p_rate: Math.max(0, Math.round(rate)) })
+    if (error) { notify(error.message, 'error'); return }
+    setWaitingRatePerHour(Math.max(0, Math.round(rate)))
+    notify(
+      isHi
+        ? `इंतज़ार/कीचड़ दर अपडेट: ₹${Math.max(0, Math.round(rate))}/घंटा`
+        : `Waiting/mud rate updated: ₹${Math.max(0, Math.round(rate))}/hr`,
+    )
+  }, [isHi, notify])
+
+  const toggleLoanEmiPaid = useCallback(async (emi: LoanEmiRecord) => {
+    const { error } = await supabase.from('loan_emis').update({ paid_this_month: !emi.paidThisMonth }).eq('id', emi.id)
+    if (error) { notify(error.message, 'error'); return }
+    notify(isHi ? `डेमो EMI स्थिति अपडेट की गई।` : `Demo EMI status updated.`)
+    await refreshAll()
+  }, [isHi, notify, refreshAll])
+
+  const runDailyPaymentReminders = useCallback(async () => {
+    const { data, error } = await supabase.rpc('send_daily_payment_reminders')
+    if (error) {
+      notify(error.message, 'error')
+      return { sentCount: 0, skippedCount: 0 }
+    }
+    const sentCount = Number(data?.sentCount ?? 0)
+    const skippedCount = Number(data?.skippedCount ?? 0)
+    notify(
+      isHi
+        ? `ऑटो रिमाइंडर: ${sentCount} भेजे, ${skippedCount} छोड़े (आज पहले से भेजा जा चुका)।`
+        : `Auto reminders: ${sentCount} sent, ${skippedCount} skipped (max 1/day per farmer).`,
+    )
+    return { sentCount, skippedCount }
+  }, [isHi, notify])
+
   const sendPaymentReminder = useCallback(async (farmer: AdminFarmerRow, dueAmount: number) => {
     await supabase.from('sms_log').insert({
       id: `SMS-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
@@ -321,6 +513,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       to_phone: farmer.phone,
       message: `Demo SMS Reminder: Pending rental bill ₹${dueAmount} (No GST). Please pay at your convenience.`,
       message_hi: `डेमो SMS रिमाइंडर: आपका किराया बकाया ₹${dueAmount} है (कोई GST नहीं)। कृपया भुगतान करें।`,
+      kind: 'payment_reminder',
       is_simulated: true,
     })
     notify(isHi ? `${farmer.nameHi} को डेमो SMS रिमाइंडर भेजा गया (₹${dueAmount})।` : `Demo reminder SMS sent to ${farmer.name} (₹${dueAmount}).`)
@@ -336,7 +529,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       tool_name: isPump ? 'Portable Water Pump' : 'Battery Sprayer (16L)',
       tool_name_hi: isPump ? 'पानी खींचने का पंप' : 'बैटरी स्प्रेयर (16 लीटर)',
       daily_rate: 300, deposit: 1000, late_fee_per_day: 100,
-      checkout_date: TODAY_ISO, due_date: due.toISOString().slice(0, 10),
+      checkout_date: getTodayIST(), due_date: due.toISOString().slice(0, 10),
       late_days: 0, damage_deduction: 0, status: 'Active',
     })
     if (error) { notify(error.message, 'error'); return }
@@ -347,7 +540,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const returnTool = useCallback(async (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string) => {
     const refund = Math.max(0, rental.deposit - lateDays * rental.lateFeePerDay - damageDeduction)
     await supabase.from('tool_rentals').update({
-      status: 'Returned', returned_date: TODAY_ISO, late_days: lateDays,
+      status: 'Returned', returned_date: getTodayIST(), late_days: lateDays,
       damage_deduction: damageDeduction, damage_note: damageNote || null, damage_note_hi: damageNote || null,
     }).eq('id', rental.id)
     notify(isHi ? `वापसी दर्ज। रिफंड राशि: ₹${refund}` : `Return recorded. Refund: ₹${refund}`)
@@ -377,9 +570,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       value={{
         loading, fleetUnits, operators, farmers, fields, bookings, billItems, payments,
         dieselEntries, toolRentals, spareParts, requests, locations, villageDues,
+        loanEmis, waitingRatePerHour, groupAgreedRates,
         toast, clearToast: () => setToast(null), refreshAll,
         toggleBreakdown, logService, updateSparePart, advanceSubsidy,
-        rainReschedule, dismissRequest, sendPaymentReminder, checkoutTool, returnTool,
+        rainReschedule, dismissRequest, convertRequestToBooking, createServiceRequest,
+        createGroupBooking, setGroupAgreedRate, setWaitingRate, toggleLoanEmiPaid, runDailyPaymentReminders,
+        sendPaymentReminder, checkoutTool, returnTool,
         simulateMapTick,
       }}
     >

@@ -95,6 +95,9 @@ export function FarmerNavbar() {
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <span className="hidden sm:inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-800 whitespace-nowrap">
+            {lang === 'hi' ? 'किसान' : 'Farmer'}
+          </span>
           {/* Village Chip beside language selector */}
           <button
             type="button"

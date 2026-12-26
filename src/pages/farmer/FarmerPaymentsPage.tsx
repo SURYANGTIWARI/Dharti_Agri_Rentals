@@ -1,26 +1,69 @@
 import { useState } from 'react'
-import { CheckCircle2, ReceiptText, Sprout, Smartphone, Banknote } from 'lucide-react'
+import { CheckCircle2, MessageCircle, ReceiptText, Sprout, Smartphone, Banknote, Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { MACHINE_LISTINGS } from '@/data/farmerDemoData'
 import { formatINR, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
 import { fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
+import { speakHindi } from '@/lib/speech'
+import { buildBillWhatsAppUrl } from '@/lib/whatsappShare'
 import type { PaymentMethod } from '@/types/farmer'
 import { useFarmer } from '@/store/FarmerContext'
 
 export function FarmerPaymentsPage() {
-  const { billItems, payments, totalBilled, totalPaid, totalDue, recordPayment, lang, t } = useFarmer()
+  const { farmer, billItems, payments, totalBilled, totalPaid, totalDue, recordPayment, lang, t } = useFarmer()
   const [method, setMethod] = useState<PaymentMethod>('UPI')
+
+  const billWhatsAppUrl = buildBillWhatsAppUrl({
+    farmerName: lang === 'hi' ? farmer.nameHi : farmer.name,
+    village: getVillageDisplayName(farmer.village, lang),
+    totalBilled,
+    totalPaid,
+    totalDue,
+    lang,
+    lines: billItems.slice(0, 8).map((item) => {
+      const m = MACHINE_LISTINGS.find((x) => x.id === item.machineTypeId)
+      return `${lang === 'hi' ? (m?.nameHi ?? item.machineTypeId) : (m?.name ?? item.machineTypeId)} · ${fieldDisplayName(item.fieldName, lang)} · ₹${item.amount} (${item.paid ? (lang === 'hi' ? 'चुकता' : 'Paid') : (lang === 'hi' ? 'बाकी' : 'Due')})`
+    }),
+  })
+
+  const handleListenBill = () => {
+    const summary = `नमस्ते ${farmer.nameHi} जी। धरती एग्री रेंटल्स में आपका कुल बिल ${totalBilled} रुपये है, कोई जीएसटी नहीं। अब तक जमा राशि ${totalPaid} रुपये और बाकी बकाया ${totalDue} रुपये है।`
+    speakHindi(summary)
+  }
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-green-900 dark:text-green-100">
-          {t.payments.title}
-        </h1>
-        <p className="text-sm sm:text-base text-green-700 dark:text-green-300">
-          {t.payments.subtitle}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-green-900 dark:text-green-100">
+            {t.payments.title}
+          </h1>
+          <p className="text-sm sm:text-base text-green-700 dark:text-green-300">
+            {t.payments.subtitle}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleListenBill}
+            className="h-10 border-green-300 bg-white text-green-900 gap-1.5 text-xs sm:text-sm font-semibold"
+          >
+            <Volume2 className="size-4 text-green-700" />
+            <span>{lang === 'hi' ? 'हिंदी में सुनें' : 'Listen in Hindi'}</span>
+          </Button>
+          <Button
+            asChild
+            variant="outline"
+            className="h-10 border-green-300 bg-green-50 text-green-900 gap-1.5 text-xs sm:text-sm font-semibold"
+          >
+            <a href={billWhatsAppUrl} target="_blank" rel="noopener noreferrer">
+              <MessageCircle className="size-4 text-green-600" />
+              <span>{lang === 'hi' ? 'WhatsApp पर बिल शेयर करें' : 'Share Bill on WhatsApp'}</span>
+            </a>
+          </Button>
+        </div>
       </div>
 
       {/* Totals Strip */}

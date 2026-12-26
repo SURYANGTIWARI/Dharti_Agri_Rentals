@@ -65,6 +65,26 @@ function AdminShell() {
   )
 }
 
+export function OwnerOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { user, lang } = useAuth()
+  if (user?.role === 'owner') return <>{children}</>
+  return (
+    <div className="mx-auto max-w-md rounded-xl border border-amber-200 bg-white p-6 text-center space-y-3 shadow-sm mt-8">
+      <h1 className="text-xl font-bold text-green-900">
+        {lang === 'hi' ? 'अनुमति नहीं है (403)' : 'Access Denied (403)'}
+      </h1>
+      <p className="text-sm text-green-700">
+        {lang === 'hi'
+          ? 'यह पेज (आय, EMI, सब्सिडी और ऑपरेटर वेतन) केवल मालिक के लिए है।'
+          : 'This page (income, EMIs, subsidy, and operator pay) is restricted to the Owner account.'}
+      </p>
+      <a href="/admin" className="inline-flex h-10 items-center rounded-md bg-green-600 px-5 text-sm font-semibold text-white">
+        {lang === 'hi' ? 'होम पर वापस जाएँ' : 'Back to Admin Home'}
+      </a>
+    </div>
+  )
+}
+
 export function AdminPortalPage() {
   const { user, loading, lang } = useAuth()
   if (loading) return null

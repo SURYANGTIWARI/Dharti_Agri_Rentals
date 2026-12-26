@@ -70,7 +70,7 @@ export const farmerText = {
       askRateNote: 'Our manager will call and confirm rate by SMS.',
       harvestSuggestTitle: 'Need a Straw Reaper after harvesting?',
       harvestSuggestDesc:
-        'You booked a Combine Harvester. Many farmers near Indore book a Straw Reaper right after harvest for bhusa collection.',
+        'You booked a Combine Harvester. Many farmers near Indore book a Straw Reaper right after harvest for bhusa collection. Do NOT burn crop stubble (parali) — burning damages soil nutrients, kills beneficial microbes, pollutes village air, and is punishable by fines.',
       askStrawReaper: 'Ask for Straw Reaper Rate',
       myBookingsTitle: 'My Bookings & Queue',
       queueBadge: 'Queue',
@@ -223,7 +223,7 @@ export const farmerText = {
       askRateNote: 'हमारे मैनेजर कॉल व SMS से किराया बताएंगे।',
       harvestSuggestTitle: 'कटाई के बाद स्ट्रॉ रीपर चाहिए?',
       harvestSuggestDesc:
-        'आपने कंबाइन हार्वेस्टर बुक किया है। भूसा बनाने के लिए ज़्यादातर किसान कटाई के बाद स्ट्रॉ रीपर बुक करते हैं।',
+        'आपने कंबाइन हार्वेस्टर बुक किया है। भूसा बनाने के लिए कटाई के बाद स्ट्रॉ रीपर बुक करें। पराली (नरवाई) न जलाएं — इससे मिट्टी की उर्वरता घटती है, मित्र कीट मरते हैं, हवा दूषित होती है और जुर्माना लग सकता है।',
       askStrawReaper: 'स्ट्रॉ रीपर का किराया पूछें',
       myBookingsTitle: 'मेरी बुकिंग और कतार',
       queueBadge: 'कतार',

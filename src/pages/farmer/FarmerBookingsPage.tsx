@@ -8,6 +8,7 @@ import {
   Plus,
   Sprout,
   Users,
+  Volume2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,6 +17,7 @@ import {
   MACHINE_LISTINGS,
   TOMORROW_ISO,
 } from '@/data/farmerDemoData'
+import { DISTRICT_BIGHA_PRESETS, bighaToAcres } from '@/lib/bigha'
 import {
   INDORE_VILLAGES,
   TIME_SLOTS,
@@ -23,6 +25,7 @@ import {
   formatShortDate,
   getVillageDisplayName,
 } from '@/lib/scheduling'
+import { speakHindi } from '@/lib/speech'
 import {
   cropLabel,
   fieldDisplayName,
@@ -62,10 +65,22 @@ export function FarmerBookingsPage() {
   const [slotCheck, setSlotCheck] = useState<{
     available: boolean
     assignedMachineId: string
+    assignedTractorId?: string | null
     assignedOperatorId: string
     travelMinutes: number
     reason?: string
     reasonHi?: string
+  } | null>(null)
+  const [bighaDistrict, setBighaDistrict] = useState<string>('indore')
+  const [bighaInput, setBighaInput] = useState<string>('')
+  const [lastBookingConfirmation, setLastBookingConfirmation] = useState<{
+    id: string
+    machineNameHi: string
+    date: string
+    slotLabel: string
+    unitId: string
+    tractorId?: string | null
+    wasQueued: boolean
   } | null>(null)
   const [newField, setNewField] = useState({
     name: '',
@@ -142,6 +157,15 @@ export function FarmerBookingsPage() {
       })
       setPreselectedMachine(null)
       setStrawSuggestVisible(res.showStrawReaperSuggestion)
+      setLastBookingConfirmation({
+        id: res.booking.id,
+        machineNameHi: selectedMachine.nameHi,
+        date,
+        slotLabel: TIME_SLOTS.find((s) => s.id === slotId)?.label ?? '',
+        unitId: res.booking.machineUnitId,
+        tractorId: res.booking.tractorUnitId ?? null,
+        wasQueued: res.wasQueued,
+      })
       setStep(1)
     } finally {
       setSubmitting(false)
@@ -158,6 +182,44 @@ export function FarmerBookingsPage() {
           {t.bookings.subtitle}
         </p>
       </div>
+
+      {/* Simple Hindi Booking Confirmation Card */}
+      {lastBookingConfirmation && (
+        <Card className="border-green-300 bg-green-50 dark:border-green-700 dark:bg-green-950/50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-green-900">
+            <div className="space-y-0.5">
+              <p className="font-bold">
+                {lastBookingConfirmation.wasQueued
+                  ? `आपकी बुकिंग ${lastBookingConfirmation.id} निष्पक्ष कतार में जुड़ गई है।`
+                  : `बधाई! आपकी बुकिंग ${lastBookingConfirmation.id} पक्की हो गई है।`}
+              </p>
+              <p className="text-xs text-green-800">
+                {lastBookingConfirmation.machineNameHi} · {formatShortDate(lastBookingConfirmation.date, 'hi')} · {lastBookingConfirmation.slotLabel} · मशीन: {lastBookingConfirmation.unitId}
+                {lastBookingConfirmation.tractorId ? ` + ट्रैक्टर: ${lastBookingConfirmation.tractorId}` : ''}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  speakHindi(
+                    lastBookingConfirmation.wasQueued
+                      ? `आपकी ${lastBookingConfirmation.machineNameHi} की बुकिंग ${lastBookingConfirmation.id} निष्पक्ष कतार में जुड़ गई है।`
+                      : `आपकी ${lastBookingConfirmation.machineNameHi} की बुकिंग ${lastBookingConfirmation.id} ${formatShortDate(lastBookingConfirmation.date, 'hi')} को पक्की हो गई है।`,
+                  )
+                }
+                className="h-9 border-green-400 bg-white text-green-900 gap-1.5 text-xs font-semibold"
+              >
+                <Volume2 className="size-3.5" />
+                <span>हिंदी में सुनें</span>
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setLastBookingConfirmation(null)}>✕</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Harvest -> Straw Reaper Smart Suggestion */}
       {strawSuggestVisible && (
@@ -412,6 +474,43 @@ export function FarmerBookingsPage() {
                       />
                     </div>
                   </div>
+                  <div className="rounded-lg border border-green-200 bg-white p-3 space-y-2">
+                    <p className="text-xs font-semibold text-green-900">
+                      {lang === 'hi' ? 'बीघा से एकड़ बदलें (खेत हमेशा एकड़ में सेव होगा)' : 'Bigha to Acre Converter (fields always saved in acres)'}
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <select
+                        value={bighaDistrict}
+                        onChange={(e) => {
+                          const nextDist = e.target.value
+                          setBighaDistrict(nextDist)
+                          const b = Number(bighaInput)
+                          if (b > 0) setNewField((s) => ({ ...s, acres: String(bighaToAcres(b, nextDist)) }))
+                        }}
+                        className="h-10 rounded-md border border-input bg-white px-2.5 text-xs sm:col-span-2"
+                      >
+                        {DISTRICT_BIGHA_PRESETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {lang === 'hi' ? `${p.districtHi} (${p.acresPerBigha} एकड़)` : `${p.district} (${p.acresPerBigha} ac)`}
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={bighaInput}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          setBighaInput(val)
+                          const b = Number(val)
+                          if (b > 0) setNewField((s) => ({ ...s, acres: String(bighaToAcres(b, bighaDistrict)) }))
+                        }}
+                        placeholder={lang === 'hi' ? 'बीघा लिखें' : 'Enter bigha'}
+                        className="h-10 bg-white text-sm"
+                      />
+                    </div>
+                  </div>
                   <Button type="submit" className="bg-green-600 hover:bg-green-700 text-white">
                     {t.bookings.saveField}
                   </Button>
@@ -497,7 +596,7 @@ export function FarmerBookingsPage() {
                   </div>
                   <p className="pl-7 text-xs opacity-90">
                     {slotCheck.available
-                      ? `${t.bookings.travelNote}: ${slotCheck.travelMinutes} ${t.bookings.min}.`
+                      ? `${t.bookings.travelNote}: ${slotCheck.travelMinutes} ${t.bookings.min}.${slotCheck.assignedTractorId ? (lang === 'hi' ? ` (सीड ड्रिल + ट्रैक्टर ${slotCheck.assignedTractorId} आरक्षित)` : ` (Reserves Seed Drill + Tractor ${slotCheck.assignedTractorId})`) : ''}`
                       : lang === 'hi'
                         ? slotCheck.reasonHi
                         : slotCheck.reason}
@@ -583,7 +682,10 @@ export function FarmerBookingsPage() {
                           {lang === 'hi' ? machine?.nameHi : machine?.name}
                         </CardTitle>
                         <CardDescription className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-green-700 dark:text-green-300">
-                          <span className="font-mono text-xs">{b.id}</span>
+                          <span className="font-mono text-xs">
+                          {b.id} · {b.machineUnitId}
+                          {b.tractorUnitId ? ` + ${b.tractorUnitId}` : ''}
+                        </span>
                           <span className="inline-flex items-center gap-1">
                             <MapPin className="size-3.5" />
                             {fieldDisplayName(b.fieldName, lang)} ({getVillageDisplayName(b.village, lang)} · {b.acres} {t.bookings.acresShort})
@@ -613,6 +715,21 @@ export function FarmerBookingsPage() {
                         >
                           {statusLabel(b.status, lang)}
                         </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            speakHindi(
+                              `${machine?.nameHi ?? ''} की बुकिंग ${b.id}, खेत ${fieldDisplayName(b.fieldName, 'hi')}, गाँव ${getVillageDisplayName(b.village, 'hi')}, तारीख ${formatShortDate(b.date, 'hi')}, स्थिति ${statusLabel(b.status, 'hi')}${b.operatorReport ? `, काम के घंटे ${b.operatorReport.hoursWorked}, रकबा ${b.operatorReport.completedAcres} एकड़` : ''}।`,
+                            )
+                          }
+                          aria-label="Listen in Hindi"
+                          className="h-7 px-2 text-xs border-green-300 text-green-900 gap-1"
+                        >
+                          <Volume2 className="size-3.5" />
+                          <span>{lang === 'hi' ? 'सुनें' : 'Listen (HI)'}</span>
+                        </Button>
                       </div>
                     </div>
                   </CardHeader>
@@ -638,6 +755,16 @@ export function FarmerBookingsPage() {
                               {t.bookings.areaDone}: <strong>{b.operatorReport.completedAcres} {t.bookings.acresWord}</strong>
                             </span>
                           </div>
+                          {(b.operatorReport.waitingMinutes ?? 0) > 0 && (
+                            <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                              {lang === 'hi' ? 'इंतज़ार / कीचड़ में फंसे समय:' : 'Waiting / stuck-in-mud time:'}{' '}
+                              <strong>{b.operatorReport.waitingMinutes} min</strong>
+                              {b.operatorReport.waitingReason ? ` (${b.operatorReport.waitingReason})` : ''} —{' '}
+                              {(b.waitingCharge ?? 0) > 0
+                                ? <strong>{formatINR(b.waitingCharge ?? 0)}</strong>
+                                : <strong>{lang === 'hi' ? '₹0 (कोई शुल्क नहीं)' : '₹0 (not charged)'}</strong>}
+                            </p>
+                          )}
                           <p className="text-xs text-green-700 dark:text-green-300">
                             {t.bookings.fieldPhoto}:{' '}
                             {lang === 'hi'

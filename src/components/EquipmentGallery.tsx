@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
 
 export interface EquipmentItem {
-  id: 'tractor-rotavator' | 'seed-drill' | 'combine-harvester' | 'small-tools'
+  id: 'tractor-rotavator' | 'seed-drill' | 'combine-harvester' | 'straw-reaper' | 'small-tools'
   title: string
   shortLabel: string
   description: string
@@ -45,6 +45,17 @@ const EQUIPMENT_ITEMS: EquipmentItem[] = [
     priceDetail: '₹2,000/acre.',
     image: '/equipment/combine-harvester.jpg',
     imageAlt: 'Combine harvester working in a golden Indian wheat field',
+  },
+  {
+    id: 'straw-reaper',
+    title: 'Straw Reaper (Bhusa Machine)',
+    shortLabel: 'Straw Reaper',
+    description:
+      'Turns leftover wheat stubble into clean cattle fodder (bhusa) right after harvesting — helping prevent stubble burning.',
+    pricePill: 'Ask for rate',
+    priceDetail: 'Ask for seasonal rate (Call or SMS).',
+    image: '/equipment/straw-reaper.jpg',
+    imageAlt: 'Tractor pulling a straw reaper in a harvested golden wheat field near Indore',
   },
   {
     id: 'small-tools',
@@ -142,9 +153,9 @@ export function EquipmentGallery() {
             </AnimatePresence>
           </Card>
 
-          {/* Remaining 3 Compact Image Panels — RIGHT group on desktop, 3-col strip below on tablet/mobile */}
+          {/* Remaining 4 Compact Image Panels — RIGHT group on desktop, 2x2/4-col strip below on tablet/mobile */}
           <div
-            className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:flex lg:h-[360px] lg:flex-[1.9] lg:min-w-0"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 lg:flex lg:h-[360px] lg:flex-[2.2] lg:min-w-0"
             role="group"
             aria-label="Select agricultural equipment"
           >

@@ -17,14 +17,22 @@ export function AdminNavbar() {
   const navigate = useNavigate()
   const isHi = lang === 'hi'
 
-  const items = [
-    { label: isHi ? 'होम' : 'Home', to: '/admin', end: true },
-    { label: isHi ? 'मशीनें' : 'Machinery', to: '/admin/machinery', end: false },
-    { label: isHi ? 'किसान' : 'Farmers', to: '/admin/farmers', end: false },
-    { label: isHi ? 'सारांश' : 'Overview', to: '/admin/overview', end: false },
-    { label: isHi ? 'बिल' : 'Bills', to: '/admin/bills', end: false },
-    { label: isHi ? 'रिपोर्ट' : 'Reports', to: '/admin/reports', end: false },
-  ] as const
+  const isOwner = user?.role === 'owner'
+  const items = isOwner
+    ? ([
+        { label: isHi ? 'होम' : 'Home', to: '/admin', end: true },
+        { label: isHi ? 'मशीनें' : 'Machinery', to: '/admin/machinery', end: false },
+        { label: isHi ? 'किसान' : 'Farmers', to: '/admin/farmers', end: false },
+        { label: isHi ? 'सारांश' : 'Overview', to: '/admin/overview', end: false },
+        { label: isHi ? 'बिल' : 'Bills', to: '/admin/bills', end: false },
+        { label: isHi ? 'रिपोर्ट' : 'Reports', to: '/admin/reports', end: false },
+      ] as const)
+    : ([
+        { label: isHi ? 'होम' : 'Home', to: '/admin', end: true },
+        { label: isHi ? 'मशीनें' : 'Machinery', to: '/admin/machinery', end: false },
+        { label: isHi ? 'किसान' : 'Farmers', to: '/admin/farmers', end: false },
+        { label: isHi ? 'बिल' : 'Bills', to: '/admin/bills', end: false },
+      ] as const)
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -42,7 +50,7 @@ export function AdminNavbar() {
 
   const roleBadge = user?.role === 'owner'
     ? (isHi ? 'मालिक' : 'Owner')
-    : (isHi ? 'स्टाफ' : 'Staff')
+    : (isHi ? 'स्टाफ / मैनेजर' : 'Staff / Manager')
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-green-200/80 bg-white/90 backdrop-blur-md shadow-xs dark:border-green-800 dark:bg-green-950/90">

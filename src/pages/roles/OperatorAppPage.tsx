@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Camera, CheckCircle2, Clock, Fuel, Gauge, LocateFixed, MapPin, Upload } from 'lucide-react'
+import { AlertCircle, Camera, CheckCircle2, Clock, CloudOff, Fuel, Gauge, LocateFixed, MapPin, RefreshCw, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,12 @@ import { RoleRouteGuard } from '@/components/RoleRouteGuard'
 import { MACHINE_LISTINGS } from '@/data/farmerDemoData'
 import { formatINR, formatShortDate, getVillageDisplayName, TIME_SLOTS } from '@/lib/scheduling'
 import { fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
+import {
+  enqueueOfflineSubmission,
+  readOfflineQueue,
+  removeOfflineSubmission,
+  type OfflineOperatorSubmission,
+} from '@/lib/offlineQueue'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/store/AuthContext'
 import type { BookingRecord, FleetUnit, MachineTypeId } from '@/types/farmer'
@@ -18,6 +24,8 @@ interface DraftEntry {
   acres: string
   dieselLitres: string
   dieselCost: string
+  waitingMinutes: string
+  waitingReason: string
   photoUrl: string
   photoName: string
 }
@@ -36,6 +44,9 @@ function OperatorWorkspaceContent() {
   const [drafts, setDrafts] = useState<Record<string, DraftEntry>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [sharingJobId, setSharingJobId] = useState<string | null>(null)
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
+  const [offlineQueue, setOfflineQueue] = useState<OfflineOperatorSubmission[]>(() => readOfflineQueue())
+  const [syncingOffline, setSyncingOffline] = useState(false)
   const watchRef = useRef<number | null>(null)
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null)
 
@@ -150,6 +161,57 @@ function OperatorWorkspaceContent() {
     })))
   }, [])
 
+  const syncOfflineQueue = useCallback(async () => {
+    const items = readOfflineQueue()
+    if (items.length === 0 || syncingOffline) return
+    setSyncingOffline(true)
+    let synced = 0
+    try {
+      for (const item of items) {
+        const { error } = await supabase.rpc('submit_operator_job', {
+          p_booking_id: item.bookingId,
+          p_start_meter: item.startMeter,
+          p_end_meter: item.endMeter,
+          p_completed_acres: item.completedAcres,
+          p_diesel_litres: item.dieselLitres,
+          p_diesel_cost: item.dieselCost,
+          p_photo_url: item.photoUrl,
+          p_photo_caption: item.photoCaption,
+          p_waiting_minutes: item.waitingMinutes,
+          p_waiting_reason: item.waitingReason || null,
+          p_client_submission_id: item.clientSubmissionId,
+        })
+        if (!error) {
+          setOfflineQueue(removeOfflineSubmission(item.clientSubmissionId))
+          synced += 1
+        }
+      }
+      if (synced > 0) {
+        setNotice({
+          text: isHi ? `${synced} ऑफ़लाइन प्रविष्टि बिना डुप्लीकेट के सिंक हो गई।` : `Synced ${synced} offline entry(ies) once with no duplicates.`,
+          tone: 'ok',
+        })
+        await loadJobs()
+      }
+    } finally {
+      setSyncingOffline(false)
+    }
+  }, [isHi, loadJobs, syncingOffline])
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true)
+      void syncOfflineQueue()
+    }
+    const onOffline = () => setIsOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [syncOfflineQueue])
+
   useEffect(() => {
     void loadJobs()
     const t = window.setInterval(() => void loadJobs(), 10000)
@@ -166,6 +228,8 @@ function OperatorWorkspaceContent() {
       acres: String(job.acres),
       dieselLitres: '12',
       dieselCost: String(12 * 95),
+      waitingMinutes: '0',
+      waitingReason: '',
       photoUrl: fallbackImg,
       photoName: isHi ? 'खेत की डेमो फोटो' : 'Demo field photo',
     }
@@ -193,16 +257,47 @@ function OperatorWorkspaceContent() {
     const draft = getDraft(job, fallbackImg)
     setNotice(null)
     setBusyId(job.id)
+    const payload: OfflineOperatorSubmission = {
+      clientSubmissionId: `SUB-${job.id}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      bookingId: job.id,
+      machineUnitId: job.machineUnitId,
+      startMeter: Number(draft.startMeter),
+      endMeter: Number(draft.endMeter),
+      completedAcres: Number(draft.acres),
+      dieselLitres: Number(draft.dieselLitres),
+      dieselCost: Number(draft.dieselCost),
+      waitingMinutes: Math.max(0, Number(draft.waitingMinutes) || 0),
+      waitingReason: draft.waitingReason.trim(),
+      photoUrl: draft.photoUrl,
+      photoCaption: `${job.fieldName} — completed by operator`,
+      queuedAt: new Date().toISOString(),
+    }
+
+    if (!navigator.onLine) {
+      setOfflineQueue(enqueueOfflineSubmission(payload))
+      setNotice({
+        text: isHi
+          ? `${job.id} ऑफ़लाइन सेव हो गया। नेटवर्क आते ही एक बार बिना डुप्लीकेट के सिंक होगा।`
+          : `${job.id} saved offline. Will auto-sync once when back online (no duplicates).`,
+        tone: 'ok',
+      })
+      setBusyId(null)
+      return
+    }
+
     try {
       const { error } = await supabase.rpc('submit_operator_job', {
-        p_booking_id: job.id,
-        p_start_meter: Number(draft.startMeter),
-        p_end_meter: Number(draft.endMeter),
-        p_completed_acres: Number(draft.acres),
-        p_diesel_litres: Number(draft.dieselLitres),
-        p_diesel_cost: Number(draft.dieselCost),
-        p_photo_url: draft.photoUrl,
-        p_photo_caption: `${job.fieldName} — completed by operator`,
+        p_booking_id: payload.bookingId,
+        p_start_meter: payload.startMeter,
+        p_end_meter: payload.endMeter,
+        p_completed_acres: payload.completedAcres,
+        p_diesel_litres: payload.dieselLitres,
+        p_diesel_cost: payload.dieselCost,
+        p_photo_url: payload.photoUrl,
+        p_photo_caption: payload.photoCaption,
+        p_waiting_minutes: payload.waitingMinutes,
+        p_waiting_reason: payload.waitingReason || null,
+        p_client_submission_id: payload.clientSubmissionId,
       })
       if (error) throw error
       setNotice({
@@ -211,7 +306,16 @@ function OperatorWorkspaceContent() {
       })
       await loadJobs()
     } catch (err) {
-      setNotice({ text: (err as Error).message, tone: 'err' })
+      const msg = (err as Error).message
+      if (/fetch|network|offline|timeout/i.test(msg)) {
+        setOfflineQueue(enqueueOfflineSubmission(payload))
+        setNotice({
+          text: isHi ? `नेटवर्क नहीं मिला — ${job.id} ऑफ़लाइन कतार में सुरक्षित सेव किया गया।` : `Network unavailable — ${job.id} saved to offline queue safely.`,
+          tone: 'ok',
+        })
+      } else {
+        setNotice({ text: msg, tone: 'err' })
+      }
     } finally {
       setBusyId(null)
     }
@@ -234,6 +338,24 @@ function OperatorWorkspaceContent() {
           </div>
           <p className="text-sm text-green-700">{isHi ? user?.nameHi : user?.name}</p>
         </div>
+
+        {/* Offline Queue Status Bar */}
+        {(!isOnline || offlineQueue.length > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs sm:text-sm text-amber-900">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <CloudOff className="size-4 text-amber-700 shrink-0" />
+              {!isOnline
+                ? (isHi ? `ऑफ़लाइन मोड — ${offlineQueue.length} प्रविष्टि सेव` : `Offline mode — ${offlineQueue.length} entry(ies) queued locally`)
+                : (isHi ? `${offlineQueue.length} ऑफ़लाइन प्रविष्टि सिंक बाकी` : `${offlineQueue.length} offline entry(ies) ready to sync`)}
+            </span>
+            {offlineQueue.length > 0 && isOnline && (
+              <Button type="button" size="sm" onClick={() => void syncOfflineQueue()} disabled={syncingOffline} className="h-8 bg-amber-600 hover:bg-amber-700 text-white gap-1.5">
+                <RefreshCw className={`size-3.5 ${syncingOffline ? 'animate-spin' : ''}`} />
+                {isHi ? 'अभी सिंक करें' : 'Sync Now'}
+              </Button>
+            )}
+          </div>
+        )}
 
         {notice && (
           <div role="status" className={`flex items-start gap-2 rounded-xl border p-3.5 text-sm font-medium ${notice.tone === 'ok' ? 'border-green-200 bg-green-50 text-green-900' : 'border-red-200 bg-red-50 text-red-800'}`}>
@@ -313,6 +435,21 @@ function OperatorWorkspaceContent() {
                           <Input type="number" min="0" value={draft.dieselCost} onChange={(e) => updateDraft(job, fallbackImg, { dieselCost: e.target.value })} className="h-10 bg-white mt-1 tabular-nums" />
                         </div>
                       </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs font-medium text-green-900 block">{isHi ? 'इंतज़ार / कीचड़ में फंसे (मिनट)' : 'Waiting / Stuck in mud (min)'}</label>
+                          <Input type="number" min="0" step="5" value={draft.waitingMinutes} onChange={(e) => updateDraft(job, fallbackImg, { waitingMinutes: e.target.value })} className="h-10 bg-white mt-1 tabular-nums" />
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium text-green-900 block">{isHi ? 'कारण (वैकल्पिक)' : 'Reason (optional)'}</label>
+                          <Input value={draft.waitingReason} onChange={(e) => updateDraft(job, fallbackImg, { waitingReason: e.target.value })} placeholder={isHi ? 'कीचड़ / इंतज़ार' : 'Mud / Farmer delay'} className="h-10 bg-white mt-1" />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-green-700">
+                        {isHi
+                          ? 'इंतज़ार/कीचड़ समय पर कोई शुल्क नहीं लगता जब तक मालिक दर तय न करें।'
+                          : 'Waiting/stuck-in-mud time is not charged unless the owner sets a rate.'}
+                      </p>
                       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-200 bg-green-50/60 p-3">
                         <img src={draft.photoUrl} alt={draft.photoName} className="h-14 w-20 rounded-lg object-cover border border-green-200 shrink-0" />
                         <div className="min-w-0 flex-1 space-y-1">

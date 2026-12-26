@@ -1,18 +1,21 @@
 import { useState } from 'react'
-import { Bell, RotateCcw, Wrench } from 'lucide-react'
+import { Bell, MessageCircle, RotateCcw, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { formatINR, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
 import { statusLabel } from '@/lib/farmerTranslations'
+import { buildBillWhatsAppUrl } from '@/lib/whatsappShare'
 import { useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
 
 export function AdminBillsPage() {
-  const { lang } = useAuth()
+  const { user, lang } = useAuth()
   const isHi = lang === 'hi'
-  const { billItems, payments, farmers, toolRentals, sendPaymentReminder, checkoutTool, returnTool } = useAdmin()
+  const isOwner = user?.role === 'owner'
+  const { billItems, payments, farmers, toolRentals, runDailyPaymentReminders, sendPaymentReminder, checkoutTool, returnTool } = useAdmin()
   const [filter, setFilter] = useState<'all' | 'due' | 'paid'>('all')
+  const [reminderBusy, setReminderBusy] = useState(false)
   const [checkout, setCheckout] = useState({ farmerId: 'FRM-01', toolId: 'TOOL-SPR', days: '2' })
   const [returns, setReturns] = useState<Record<string, { lateDays: string; damage: string; note: string }>>({})
 
@@ -22,15 +25,31 @@ export function AdminBillsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-green-900">{isHi ? 'बिल और भुगतान' : 'Bills & Refunds'}</h1>
-        <p className="text-sm text-green-700">{isHi ? 'चुकता/बाकी बिल (कोई GST नहीं), भुगतान माध्यम, रिमाइंडर (डेमो SMS) और औजार जमा रिफंड।' : 'Paid and due bills (No GST), payment modes, demo reminders, and tool deposit refunds.'}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-green-900">{isHi ? 'बिल और भुगतान' : 'Bills & Refunds'}</h1>
+          <p className="text-sm text-green-700">{isHi ? 'चुकता/बाकी बिल (कोई GST नहीं), भुगतान माध्यम, ऑटो रिमाइंडर (दिन में 1 बार) और औजार जमा रिफंड।' : 'Paid and due bills (No GST), payment modes, auto reminders (max 1/day per farmer), and tool deposit refunds.'}</p>
+        </div>
+        <Button
+          type="button"
+          disabled={reminderBusy}
+          onClick={async () => {
+            setReminderBusy(true)
+            try { await runDailyPaymentReminders() } finally { setReminderBusy(false) }
+          }}
+          className="h-10 bg-amber-600 hover:bg-amber-700 text-white font-semibold gap-1.5 text-xs sm:text-sm"
+        >
+          <Bell className="size-4" />
+          <span>{isHi ? 'ऑटो बकाया रिमाइंडर चलाएं (1/दिन)' : 'Run Auto Reminders (Max 1/Day)'}</span>
+        </Button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'जमा राशि' : 'Paid Total'}</p><p className="text-xl font-bold text-green-700 tabular-nums">{formatINR(totalPaid)}</p></CardContent></Card>
+      <div className={`grid gap-3 ${isOwner ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+        {isOwner && (
+          <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'जमा राशि' : 'Paid Total'}</p><p className="text-xl font-bold text-green-700 tabular-nums">{formatINR(totalPaid)}</p></CardContent></Card>
+        )}
         <Card className="border-amber-200 bg-amber-50/40 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-amber-800">{isHi ? 'बाकी राशि' : 'Due Total'}</p><p className="text-xl font-bold text-amber-900 tabular-nums">{formatINR(totalDue)}</p></CardContent></Card>
-        <Card className="border-green-200 py-4 gap-1 col-span-2 sm:col-span-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'दर्ज भुगतान' : 'Payment Entries'}</p><p className="text-xl font-bold text-green-900 tabular-nums">{payments.length}</p></CardContent></Card>
+        <Card className={`border-green-200 py-4 gap-1 ${isOwner ? 'col-span-2 sm:col-span-1' : ''}`}><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'दर्ज भुगतान' : 'Payment Entries'}</p><p className="text-xl font-bold text-green-900 tabular-nums">{payments.length}</p></CardContent></Card>
       </div>
 
       <Card className="border-green-200">
@@ -65,6 +84,25 @@ export function AdminBillsPage() {
                       <Bell className="size-3" />{isHi ? 'रिमाइंडर' : 'Remind'}
                     </Button>
                   )}
+                  <Button asChild size="sm" variant="outline" className="h-7 text-xs gap-1 border-green-300 text-green-900">
+                    <a
+                      href={buildBillWhatsAppUrl({
+                        farmerName: farmer ? (isHi ? farmer.nameHi : farmer.name) : b.farmerId,
+                        village: getVillageDisplayName(b.village, lang),
+                        totalBilled: b.amount,
+                        totalPaid: b.paid ? b.amount : 0,
+                        totalDue: b.paid ? 0 : b.amount,
+                        lang,
+                        phone: farmer?.phone,
+                        lines: [`${b.fieldName} · ${b.quantity} ${b.unit} × ₹${b.rate} = ₹${b.amount}`],
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageCircle className="size-3 text-green-600" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </Button>
                 </div>
               </div>
             )
