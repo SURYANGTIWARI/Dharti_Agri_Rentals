@@ -1,35 +1,69 @@
+import { useState } from 'react'
 import { BadgeIndianRupee, Download, Fuel, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { addDaysIST, getTodayIST } from '@/lib/dateUtils'
 import { formatINR, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
 import { useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
+
+type Period = 'today' | 'week' | 'season'
 
 export function AdminReportsPage() {
   const { user, lang } = useAuth()
   const isHi = lang === 'hi'
   const isOwner = user?.role === 'owner'
-  const { fleetUnits, operators, dieselEntries, villageDues, advanceSubsidy } = useAdmin()
+  const { fleetUnits, operators, bookings, billItems, dieselEntries, advanceSubsidy } = useAdmin()
+  const [period, setPeriod] = useState<Period>('season')
 
-  const totalDiesel = dieselEntries.reduce((s, d) => s + d.totalCost, 0)
-  const totalLitres = dieselEntries.reduce((s, d) => s + d.litres, 0)
+  const todayIst = getTodayIST()
+  const cutoff = period === 'today' ? todayIst : period === 'week' ? addDaysIST(-7, todayIst) : addDaysIST(-120, todayIst)
+
+  // Single source of truth matching Overview & Bills: bill_items + diesel_entries in the same date range
+  const scopedBills = billItems.filter((b) => b.billDate >= cutoff && b.billDate <= todayIst)
+  const scopedDiesel = dieselEntries.filter((d) => d.entryDate >= cutoff && d.entryDate <= todayIst)
+
+  const bookingUnitMap = new Map<string, string>()
+  for (const bk of bookings) bookingUnitMap.set(bk.id, bk.machineUnitId)
+
+  const fallbackUnitByType = new Map<string, string>()
+  for (const u of fleetUnits) {
+    if (!fallbackUnitByType.has(u.machineTypeId)) fallbackUnitByType.set(u.machineTypeId, u.id)
+  }
+
+  const perMachine = fleetUnits.map((u) => {
+    const rev = scopedBills
+      .filter((b) => {
+        const mapped = (b.bookingId && bookingUnitMap.get(b.bookingId)) || fallbackUnitByType.get(b.machineTypeId)
+        return mapped === u.id
+      })
+      .reduce((s, b) => s + b.amount, 0)
+    const diesel = scopedDiesel.filter((d) => d.machineUnitId === u.id).reduce((s, d) => s + d.totalCost, 0)
+    return { unit: u, rev, diesel, net: rev - diesel }
+  })
+
+  const totalIncome = perMachine.reduce((s, r) => s + r.rev, 0)
+  const totalPaid = scopedBills.filter((b) => b.paid).reduce((s, b) => s + b.amount, 0)
+  const totalDue = scopedBills.filter((b) => !b.paid).reduce((s, b) => s + b.amount, 0)
+  const totalDiesel = scopedDiesel.reduce((s, d) => s + d.totalCost, 0)
+  const totalLitres = scopedDiesel.reduce((s, d) => s + d.litres, 0)
 
   const handleDownloadCsv = () => {
-    const header = 'Code,Label,Village,EngineHours,DieselCost,MaintenanceCost,BaseRevenue,Status\n'
-    const rows = fleetUnits
-      .map((u) => `${u.code},"${u.label}",${u.homeVillage},${u.engineHours},${u.dieselCostTotal},${u.maintenanceCostTotal},${u.baseRevenueTotal},${u.status}`)
+    const header = 'Code,Label,Village,EngineHours,BilledIncome,DieselCost,Net,Status\n'
+    const rows = perMachine
+      .map(({ unit: u, rev, diesel, net }) => `${u.code},"${u.label}",${u.homeVillage},${u.engineHours},${rev},${diesel},${net},${u.status}`)
       .join('\n')
     const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `dharti-fleet-report-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `dharti-fleet-report-${todayIst}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
 
   const handleShare = async () => {
-    const text = `Dharti Agri Rentals Report: ${fleetUnits.length} machines, ${operators.length} operators, ${totalLitres.toFixed(1)}L diesel (${formatINR(totalDiesel)}), Village dues ${formatINR(villageDues.reduce((s, v) => s + v.amount, 0))}.`
+    const text = `Dharti Agri Rentals (${cutoff} to ${todayIst}): Billed ${formatINR(totalIncome)} (Paid ${formatINR(totalPaid)} + Due ${formatINR(totalDue)}), Diesel ${totalLitres.toFixed(1)}L (${formatINR(totalDiesel)}), Net ${formatINR(totalIncome - totalDiesel)}.`
     if (navigator.share) {
       await navigator.share({ title: 'Dharti Agri Rentals Report', text }).catch(() => {})
     } else if (navigator.clipboard) {
@@ -42,9 +76,20 @@ export function AdminReportsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-green-900">{isHi ? 'रिपोर्ट और विश्लेषण' : 'Reports'}</h1>
-          <p className="text-sm text-green-700">{isHi ? 'प्रति मशीन व गाँव रिपोर्ट, ऑपरेटर वेतन, डीजल लॉग और 40% सब्सिडी।' : 'Per-machine & village summary, operator pay, diesel log, 40% subsidy tracker, download & share.'}</p>
+          <p className="text-sm text-green-700">{isHi ? 'प्रति मशीन रिपोर्ट, ऑपरेटर वेतन, डीजल लॉग और 40% सब्सिडी।' : 'Per-machine report, operator pay, diesel log, 40% subsidy tracker, download & share.'}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-green-200 bg-white p-1">
+            {([
+              ['today', isHi ? 'आज' : 'Today'],
+              ['week', isHi ? 'सप्ताह' : 'Week'],
+              ['season', isHi ? 'सीज़न' : 'Season'],
+            ] as const).map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setPeriod(id)} className={`h-8 rounded-full px-3 text-xs font-semibold cursor-pointer ${period === id ? 'bg-green-600 text-white' : 'text-green-800'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
           <Button type="button" variant="outline" onClick={handleDownloadCsv} className="gap-1.5 border-green-300 text-green-900">
             <Download className="size-4" />{isHi ? 'CSV डाउनलोड' : 'Download CSV'}
           </Button>
@@ -54,9 +99,16 @@ export function AdminReportsPage() {
         </div>
       </div>
 
-      {/* Per-Machine Report */}
+      {/* Per-Machine Report — exact same bill_items & diesel_entries records as Overview & Bills */}
       <Card className="border-green-200">
-        <CardHeader><CardTitle className="text-lg text-green-900">{isHi ? 'प्रति मशीन रिपोर्ट' : 'Per-Machine Summary'}</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-lg text-green-900">{isHi ? 'प्रति मशीन रिपोर्ट' : 'Per-Machine Summary'}</CardTitle>
+          <CardDescription>
+            {isHi
+              ? `${cutoff} से ${todayIst}: कुल बिल ${formatINR(totalIncome)} (चुकता ${formatINR(totalPaid)} + बकाया ${formatINR(totalDue)}) · डीजल ${formatINR(totalDiesel)}`
+              : `${cutoff} to ${todayIst}: Billed ${formatINR(totalIncome)} (Paid ${formatINR(totalPaid)} + Due ${formatINR(totalDue)}) · Diesel ${formatINR(totalDiesel)}`}
+          </CardDescription>
+        </CardHeader>
         <CardContent className="overflow-x-auto">
           <table className="w-full text-xs sm:text-sm text-left min-w-[560px]">
             <thead>
@@ -64,26 +116,31 @@ export function AdminReportsPage() {
                 <th className="py-2 pr-3">{isHi ? 'मशीन' : 'Machine'}</th>
                 <th className="py-2 pr-3">{isHi ? 'गाँव' : 'Village'}</th>
                 <th className="py-2 pr-3 text-right">{isHi ? 'घंटे' : 'Hrs'}</th>
-                <th className="py-2 pr-3 text-right">{isHi ? 'आय' : 'Income'}</th>
-                <th className="py-2 pr-3 text-right">{isHi ? 'डीजल+सर्विस' : 'Cost'}</th>
+                <th className="py-2 pr-3 text-right">{isHi ? 'बिल आय' : 'Billed'}</th>
+                <th className="py-2 pr-3 text-right">{isHi ? 'डीजल खर्च' : 'Diesel'}</th>
                 <th className="py-2 text-right">{isHi ? 'शुद्ध' : 'Net'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-green-100 tabular-nums">
-              {fleetUnits.map((u) => {
-                const cost = u.dieselCostTotal + u.maintenanceCostTotal
-                return (
-                  <tr key={u.id}>
-                    <td className="py-2 pr-3 font-medium text-green-900">{u.code} · {isHi ? u.labelHi : u.label}</td>
-                    <td className="py-2 pr-3">{getVillageDisplayName(u.homeVillage, lang)}</td>
-                    <td className="py-2 pr-3 text-right">{u.engineHours}</td>
-                    <td className="py-2 pr-3 text-right">{formatINR(u.baseRevenueTotal)}</td>
-                    <td className="py-2 pr-3 text-right text-amber-700">{formatINR(cost)}</td>
-                    <td className="py-2 text-right font-semibold text-green-800">{formatINR(u.baseRevenueTotal - cost)}</td>
-                  </tr>
-                )
-              })}
+              {perMachine.map(({ unit: u, rev, diesel, net }) => (
+                <tr key={u.id}>
+                  <td className="py-2 pr-3 font-medium text-green-900">{u.code} · {isHi ? u.labelHi : u.label}</td>
+                  <td className="py-2 pr-3">{getVillageDisplayName(u.homeVillage, lang)}</td>
+                  <td className="py-2 pr-3 text-right">{u.engineHours}</td>
+                  <td className="py-2 pr-3 text-right">{formatINR(rev)}</td>
+                  <td className="py-2 pr-3 text-right text-amber-700">{formatINR(diesel)}</td>
+                  <td className={`py-2 text-right font-semibold ${net < 0 ? 'text-red-700' : 'text-green-800'}`}>{formatINR(net)}</td>
+                </tr>
+              ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-green-200 font-bold text-green-900 tabular-nums">
+                <td className="py-2.5 pr-3" colSpan={3}>{isHi ? 'कुल योग' : 'Total'}</td>
+                <td className="py-2.5 pr-3 text-right">{formatINR(totalIncome)}</td>
+                <td className="py-2.5 pr-3 text-right text-amber-800">{formatINR(totalDiesel)}</td>
+                <td className="py-2.5 text-right">{formatINR(totalIncome - totalDiesel)}</td>
+              </tr>
+            </tfoot>
           </table>
         </CardContent>
       </Card>
@@ -109,7 +166,9 @@ export function AdminReportsPage() {
             <CardDescription>{totalLitres.toFixed(1)} L · {formatINR(totalDiesel)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 max-h-80 overflow-y-auto">
-            {dieselEntries.map((d) => (
+            {scopedDiesel.length === 0 ? (
+              <p className="text-sm text-green-700">{isHi ? 'इस अवधि में कोई डीजल प्रविष्टि नहीं।' : 'No diesel entries in this range.'}</p>
+            ) : scopedDiesel.map((d) => (
               <div key={d.id} className="flex justify-between rounded-lg border border-green-100 bg-white px-3 py-2 text-xs">
                 <span><strong>{d.machineUnitId}</strong> · {formatShortDate(d.entryDate, lang)} · {d.litres} L</span>
                 <strong className="tabular-nums text-amber-800">{formatINR(d.totalCost)}</strong>
