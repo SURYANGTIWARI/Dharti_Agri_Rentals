@@ -123,11 +123,13 @@ interface AdminContextValue {
   dismissRequest: (reqId: string) => Promise<void>
   convertRequestToBooking: (reqId: string, agreedRate?: number | null) => Promise<void>
   createServiceRequest: (input: {
-    channel: 'Call' | 'WhatsApp' | 'Missed Call'
+    channel: 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note'
     farmerName: string
     phone: string
     village: string
     machineTypeId: MachineTypeId
+    crop?: string
+    voiceNoteUrl?: string
     acres: number
     preferredDate: string
     slotId: string
@@ -300,6 +302,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         id: r.id, channel: r.channel, farmerName: r.farmer_name, farmerNameHi: r.farmer_name_hi,
         phone: r.phone, village: r.village, machineTypeId: r.machine_type_id as MachineTypeId,
         acres: Number(r.acres), preferredDate: r.preferred_date, slotId: r.slot_id,
+        crop: r.crop ?? 'Wheat',
+        voiceNoteUrl: r.voice_note_url ?? undefined,
         note: r.note, noteHi: r.note_hi ?? r.note, status: r.status,
         receivedAt: new Date(r.received_at).toLocaleString('en-IN'),
         receivedAtHi: new Date(r.received_at).toLocaleString('hi-IN'),
@@ -348,9 +352,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     })
     if (error) { notify(error.message, 'error'); return }
     const count = Number(data?.notifiedCount ?? 0)
+    const mech = data?.mechanicNotified ? (isHi ? ` और मैकेनिक (${data?.mechanicName ?? 'Hub'})` : ` + Mechanic alerted`) : ''
     notify(
       next === 'Breakdown'
-        ? (isHi ? `${u.code} ब्रेकडाउन दर्ज। ${count} प्रतीक्षारत किसानों को डेमो SMS भेजा गया।` : `${u.code} marked Breakdown. Demo SMS sent to ${count} waiting farmer(s).`)
+        ? (isHi ? `${u.code} ब्रेकडाउन दर्ज। ${count} प्रतीक्षारत किसानों${mech} को डेमो SMS भेजा गया।` : `${u.code} marked Breakdown. Demo SMS sent to ${count} waiting farmer(s)${mech}.`)
         : (isHi ? `${u.code} वापस चालू किया गया।` : `${u.code} restored to Operational.`),
       next === 'Breakdown' ? 'warning' : 'success',
     )
@@ -422,11 +427,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, [isHi, notify, refreshAll])
 
   const createServiceRequest = useCallback(async (input: {
-    channel: 'Call' | 'WhatsApp' | 'Missed Call'
+    channel: 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note'
     farmerName: string
     phone: string
     village: string
     machineTypeId: MachineTypeId
+    crop?: string
+    voiceNoteUrl?: string
     acres: number
     preferredDate: string
     slotId: string
@@ -441,6 +448,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       phone: input.phone,
       village: input.village,
       machine_type_id: input.machineTypeId,
+      crop: input.crop || 'Wheat',
+      voice_note_url: input.voiceNoteUrl?.trim() || null,
       acres: input.acres,
       preferred_date: input.preferredDate,
       slot_id: input.slotId,

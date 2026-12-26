@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, CalendarClock, CloudRain, MessageCircle, PhoneCall, PhoneMissed, Plus, Users } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CloudRain, MessageCircle, Mic, PhoneCall, PhoneMissed, Plus, Users } from 'lucide-react'
 import { DayAvailabilityBoard } from '@/components/DayAvailabilityBoard'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,11 +24,13 @@ export function AdminHomePage() {
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | string>('all')
   const [showNewReq, setShowNewReq] = useState(false)
   const [newReq, setNewReq] = useState({
-    channel: 'Missed Call' as 'Call' | 'WhatsApp' | 'Missed Call',
+    channel: 'Missed Call' as 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note',
     farmerName: '',
     phone: '',
     village: 'Sanwer',
     machineTypeId: 'tractor-rotavator' as MachineTypeId,
+    crop: 'Wheat',
+    voiceNoteUrl: '',
     acres: '3',
     preferredDate: addDaysIST(1, todayIso),
     slotId: 'morning',
@@ -181,7 +183,7 @@ export function AdminHomePage() {
         <Card className="border-green-200">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-lg text-green-900">{isHi ? `अनुरोध इनबॉक्स (${pendingReqs.length})` : `Call / WhatsApp / Missed Call (${pendingReqs.length})`}</CardTitle>
+              <CardTitle className="text-lg text-green-900">{isHi ? `अनुरोध इनबॉक्स (${pendingReqs.length})` : `Call / WhatsApp / Voice Note (${pendingReqs.length})`}</CardTitle>
               <Button type="button" size="sm" variant="outline" onClick={() => setShowNewReq((v) => !v)} className="h-8 text-xs gap-1 border-green-300 text-green-900">
                 <Plus className="size-3.5" />{isHi ? 'अनुरोध जोड़ें' : 'Log Request'}
               </Button>
@@ -199,14 +201,15 @@ export function AdminHomePage() {
                     phone: newReq.phone.trim(),
                     acres: Math.max(0.5, Number(newReq.acres) || 1),
                   })
-                  setNewReq((s) => ({ ...s, farmerName: '', phone: '', note: '' }))
+                  setNewReq((s) => ({ ...s, farmerName: '', phone: '', note: '', voiceNoteUrl: '' }))
                   setShowNewReq(false)
                 }}
                 className="rounded-lg border border-green-200 bg-white p-3 space-y-2 text-xs"
               >
                 <div className="grid grid-cols-2 gap-2">
-                  <select value={newReq.channel} onChange={(e) => setNewReq((s) => ({ ...s, channel: e.target.value as 'Call' | 'WhatsApp' | 'Missed Call' }))} className="h-9 rounded-md border border-input bg-white px-2">
+                  <select value={newReq.channel} onChange={(e) => setNewReq((s) => ({ ...s, channel: e.target.value as 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note' }))} className="h-9 rounded-md border border-input bg-white px-2">
                     <option value="Missed Call">Missed Call</option>
+                    <option value="Voice Note">Voice Note</option>
                     <option value="Call">Call</option>
                     <option value="WhatsApp">WhatsApp</option>
                   </select>
@@ -222,7 +225,13 @@ export function AdminHomePage() {
                   <select value={newReq.machineTypeId} onChange={(e) => setNewReq((s) => ({ ...s, machineTypeId: e.target.value as MachineTypeId }))} className="h-9 rounded-md border border-input bg-white px-2">
                     {MACHINE_LISTINGS.map((m) => <option key={m.id} value={m.id}>{isHi ? m.nameHi : m.name}</option>)}
                   </select>
+                  <select value={newReq.crop} onChange={(e) => setNewReq((s) => ({ ...s, crop: e.target.value }))} className="h-9 rounded-md border border-input bg-white px-2">
+                    {['Wheat', 'Soybean', 'Chana', 'Garlic', 'Onion', 'Potato'].map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <Input type="date" value={newReq.preferredDate} onChange={(e) => setNewReq((s) => ({ ...s, preferredDate: e.target.value }))} className="h-9 bg-white text-xs" />
+                  <Input value={newReq.voiceNoteUrl} onChange={(e) => setNewReq((s) => ({ ...s, voiceNoteUrl: e.target.value }))} placeholder={isHi ? 'वॉइस नोट लिंक (वैकल्पिक)' : 'Voice note link (optional)'} className="h-9 bg-white text-xs" />
                 </div>
                 <Button type="submit" size="sm" className="w-full h-8 bg-green-600 text-white">{isHi ? 'अनुरोध सेव करें' : 'Save Request'}</Button>
               </form>
@@ -231,12 +240,17 @@ export function AdminHomePage() {
               <div key={r.id} className="rounded-lg border border-green-100 bg-green-50/40 p-3 space-y-1.5 text-sm">
                 <div className="flex justify-between gap-2">
                   <span className="font-semibold text-green-900 inline-flex items-center gap-1.5">
-                    {r.channel === 'WhatsApp' ? <MessageCircle className="size-4 text-green-600" /> : r.channel === 'Missed Call' ? <PhoneMissed className="size-4 text-amber-600" /> : <PhoneCall className="size-4 text-blue-600" />}
+                    {r.channel === 'WhatsApp' ? <MessageCircle className="size-4 text-green-600" /> : r.channel === 'Voice Note' ? <Mic className="size-4 text-purple-600" /> : r.channel === 'Missed Call' ? <PhoneMissed className="size-4 text-amber-600" /> : <PhoneCall className="size-4 text-blue-600" />}
                     {isHi ? r.farmerNameHi : r.farmerName} ({getVillageDisplayName(r.village, lang)})
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === 'Booked' ? 'bg-green-200 text-green-900' : 'bg-green-100 text-green-800'}`}>{r.status === 'Booked' ? (isHi ? 'बुक हो गया' : 'Booked') : r.channel}</span>
                 </div>
-                <CardDescription className="text-xs">{isHi ? r.noteHi : r.note} · {formatShortDate(r.preferredDate, lang)}</CardDescription>
+                <CardDescription className="text-xs">
+                  {isHi ? r.noteHi : r.note} · {r.crop ?? 'Wheat'} · {formatShortDate(r.preferredDate, lang)}
+                  {r.voiceNoteUrl && (
+                    <> · <a href={r.voiceNoteUrl} target="_blank" rel="noopener noreferrer" className="underline text-green-800 font-medium">{isHi ? 'वॉइस नोट सुनें' : 'Open voice note'}</a></>
+                  )}
+                </CardDescription>
                 {r.status === 'Pending' && (
                   <div className="flex flex-wrap gap-2 pt-0.5">
                     <Button size="sm" onClick={() => void convertRequestToBooking(r.id)} className="h-7 text-xs bg-green-600 hover:bg-green-700 text-white">

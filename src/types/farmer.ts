@@ -98,12 +98,14 @@ export interface SparePart {
 
 export interface ServiceRequest {
   id: string
-  channel: 'Call' | 'WhatsApp' | 'Missed Call'
+  channel: 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note'
   farmerName: string
   farmerNameHi: string
   phone: string
   village: string
   machineTypeId: MachineTypeId
+  crop?: string
+  voiceNoteUrl?: string
   acres: number
   preferredDate: string
   slotId: string
