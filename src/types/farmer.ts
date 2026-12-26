@@ -238,7 +238,22 @@ export interface ToolRentalRecord {
   damageDeduction: number
   damageNote?: string
   damageNoteHi?: string
+  checkoutCondition?: string
+  returnCondition?: string
   status: 'Active' | 'Returned'
+}
+
+export interface ToolRequestRecord {
+  id: string
+  farmerId: string
+  farmerName?: string
+  toolId: string
+  toolName: string
+  toolNameHi: string
+  days: number
+  note?: string
+  status: 'Pending' | 'Issued' | 'Dismissed'
+  requestedAt: string
 }
 
 export interface SmsNotice {

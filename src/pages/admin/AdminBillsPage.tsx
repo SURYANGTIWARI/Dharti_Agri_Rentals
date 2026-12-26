@@ -3,21 +3,30 @@ import { Bell, MessageCircle, RotateCcw, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { getTodayIST } from '@/lib/dateUtils'
 import { formatINR, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
 import { statusLabel } from '@/lib/farmerTranslations'
 import { buildBillWhatsAppUrl } from '@/lib/whatsappShare'
 import { useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
 
+function computeOverdueDays(dueIso: string, todayIso: string): number {
+  const dueMs = new Date(`${dueIso}T00:00:00Z`).getTime()
+  const todayMs = new Date(`${todayIso}T00:00:00Z`).getTime()
+  if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) return 0
+  return Math.max(0, Math.floor((todayMs - dueMs) / 86400000))
+}
+
 export function AdminBillsPage() {
   const { user, lang } = useAuth()
   const isHi = lang === 'hi'
   const isOwner = user?.role === 'owner'
-  const { billItems, payments, farmers, toolRentals, runDailyPaymentReminders, sendPaymentReminder, checkoutTool, returnTool } = useAdmin()
+  const todayIso = getTodayIST()
+  const { billItems, payments, farmers, toolRentals, toolRequests, runDailyPaymentReminders, sendPaymentReminder, checkoutTool, returnTool, issueToolRequest, dismissToolRequest } = useAdmin()
   const [filter, setFilter] = useState<'all' | 'due' | 'paid'>('all')
   const [reminderBusy, setReminderBusy] = useState(false)
-  const [checkout, setCheckout] = useState({ farmerId: 'FRM-01', toolId: 'TOOL-SPR', days: '2' })
-  const [returns, setReturns] = useState<Record<string, { lateDays: string; damage: string; note: string }>>({})
+  const [checkout, setCheckout] = useState({ farmerId: 'FRM-01', toolId: 'TOOL-SPR', days: '2', condition: 'Good' })
+  const [returns, setReturns] = useState<Record<string, { lateDays: string; damage: string; note: string; returnCondition: string }>>({})
 
   const visibleBills = billItems.filter((b) => (filter === 'all' ? true : filter === 'due' ? !b.paid : b.paid))
   const totalDue = billItems.filter((b) => !b.paid).reduce((s, b) => s + b.amount, 0)
@@ -133,35 +142,103 @@ export function AdminBillsPage() {
           <CardDescription>{isHi ? '₹300/दिन · ₹1,000 वापसी योग्य जमा · लेट चार्ज ₹100/दिन (डेमो दर)' : '₹300/day · ₹1,000 refundable deposit · ₹100/day late fee (demo rate)'}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form onSubmit={(e) => { e.preventDefault(); void checkoutTool(checkout.farmerId, checkout.toolId, Number(checkout.days) || 2) }} className="grid gap-2.5 sm:grid-cols-4">
-            <select value={checkout.farmerId} onChange={(e) => setCheckout((s) => ({ ...s, farmerId: e.target.value }))} className="h-10 rounded-md border border-input bg-white px-2.5 text-sm">
-              {farmers.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.village})</option>)}
-            </select>
-            <select value={checkout.toolId} onChange={(e) => setCheckout((s) => ({ ...s, toolId: e.target.value }))} className="h-10 rounded-md border border-input bg-white px-2.5 text-sm">
-              <option value="TOOL-SPR">{isHi ? 'बैटरी स्प्रेयर (16L)' : 'Battery Sprayer (16L)'}</option>
-              <option value="TOOL-PMP">{isHi ? 'पानी खींचने का पंप' : 'Portable Water Pump'}</option>
-            </select>
-            <Input type="number" min="1" max="30" value={checkout.days} onChange={(e) => setCheckout((s) => ({ ...s, days: e.target.value }))} className="h-10 bg-white" />
+          {/* Farmer Tool Requests (visible to Staff & Owner!) */}
+          {toolRequests.filter((r) => r.status === 'Pending').length > 0 && (
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+              <p className="text-xs font-bold text-amber-900">
+                {isHi ? 'किसानों के लंबित औजार अनुरोध' : 'Pending Farmer Tool Requests'}
+              </p>
+              {toolRequests.filter((r) => r.status === 'Pending').map((req) => (
+                <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs border border-amber-200">
+                  <span><strong>{req.farmerName}</strong> · {isHi ? req.toolNameHi : req.toolName} · {req.days} {isHi ? 'दिन' : 'day(s)'}</span>
+                  <div className="flex gap-1.5">
+                    <Button size="sm" onClick={() => void issueToolRequest(req, 'Good')} className="h-7 text-xs bg-green-600 text-white">{isHi ? 'जारी करें' : 'Issue Tool'}</Button>
+                    <Button size="sm" variant="outline" onClick={() => void dismissToolRequest(req.id)} className="h-7 text-xs">{isHi ? 'हटाएं' : 'Dismiss'}</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={(e) => { e.preventDefault(); void checkoutTool(checkout.farmerId, checkout.toolId, Number(checkout.days) || 2, checkout.condition) }} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5 items-end text-xs">
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'किसान' : 'Farmer'}</span>
+              <select value={checkout.farmerId} onChange={(e) => setCheckout((s) => ({ ...s, farmerId: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2.5 text-sm">
+                {farmers.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.village})</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'औजार' : 'Tool'}</span>
+              <select value={checkout.toolId} onChange={(e) => setCheckout((s) => ({ ...s, toolId: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2.5 text-sm">
+                <option value="TOOL-SPR">{isHi ? 'बैटरी स्प्रेयर (16L)' : 'Battery Sprayer (16L)'}</option>
+                <option value="TOOL-PMP">{isHi ? 'पानी खींचने का पंप' : 'Portable Water Pump'}</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'दिन' : 'Days'}</span>
+              <Input type="number" min="1" max="30" value={checkout.days} onChange={(e) => setCheckout((s) => ({ ...s, days: e.target.value }))} className="h-10 bg-white" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium text-green-900">{isHi ? 'चेक-आउट हालत' : 'Condition (Check-out)'}</span>
+              <select value={checkout.condition} onChange={(e) => setCheckout((s) => ({ ...s, condition: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2.5 text-sm">
+                <option value="Good">{isHi ? 'अच्छी (Good)' : 'Good'}</option>
+                <option value="Minor Wear">{isHi ? 'हल्की घिसावट' : 'Minor Wear'}</option>
+                <option value="Needs Check">{isHi ? 'जांच आवश्यक' : 'Needs Check'}</option>
+              </select>
+            </label>
             <Button type="submit" className="h-10 bg-green-600 text-white font-semibold">{isHi ? 'औजार जारी करें' : 'Check Out'}</Button>
           </form>
 
           <div className="grid gap-3 md:grid-cols-2">
             {toolRentals.map((r) => {
-              const inp = returns[r.id] ?? { lateDays: String(r.lateDays), damage: String(r.damageDeduction), note: r.damageNote ?? '' }
+              const autoLate = r.status === 'Active' ? computeOverdueDays(r.dueDate, todayIso) : r.lateDays
+              const isOverdue = r.status === 'Active' && autoLate > 0
+              const inp = returns[r.id] ?? { lateDays: String(autoLate), damage: String(r.damageDeduction), note: r.damageNote ?? '', returnCondition: r.returnCondition ?? 'Good' }
               const refund = Math.max(0, r.deposit - (Number(inp.lateDays) || 0) * r.lateFeePerDay - (Number(inp.damage) || 0))
               return (
-                <div key={r.id} className="rounded-xl border border-green-200 bg-white p-3.5 space-y-2 text-xs">
-                  <div className="flex justify-between gap-2">
-                    <strong className="text-sm text-green-900">{isHi ? r.toolNameHi : r.toolName} · {r.farmerName}</strong>
-                    <span className={`rounded-full px-2 py-0.5 font-semibold ${r.status === 'Returned' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{statusLabel(r.status, lang)}</span>
+                <div key={r.id} className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${isOverdue ? 'border-red-300 bg-red-50/40' : 'border-green-200 bg-white'}`}>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <strong className="text-sm text-green-900">{isHi ? r.toolNameHi : r.toolName} · {r.farmerName}</strong>
+                      <p className="text-[11px] text-green-700 mt-0.5">
+                        {isHi ? 'वापसी तारीख:' : 'Due:'} {formatShortDate(r.dueDate, lang)} · {isHi ? 'चेक-आउट हालत:' : 'Out:'} <strong>{r.checkoutCondition ?? 'Good'}</strong>
+                        {r.returnCondition ? ` · ${isHi ? 'वापसी हालत:' : 'In:'} ${r.returnCondition}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isOverdue && (
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-800">
+                          {isHi ? `देर · ${autoLate} दिन` : `Overdue · ${autoLate}d`}
+                        </span>
+                      )}
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${r.status === 'Returned' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{statusLabel(r.status, lang)}</span>
+                    </div>
                   </div>
                   {r.status === 'Active' ? (
                     <>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input type="number" min="0" value={inp.lateDays} onChange={(e) => setReturns((p) => ({ ...p, [r.id]: { ...inp, lateDays: e.target.value } }))} placeholder="Late days" className="h-9 bg-white" />
-                        <Input type="number" min="0" value={inp.damage} onChange={(e) => setReturns((p) => ({ ...p, [r.id]: { ...inp, damage: e.target.value } }))} placeholder="Damage ₹" className="h-9 bg-white" />
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-medium text-green-900">{isHi ? 'देरी के दिन' : 'Late days'}</span>
+                          <Input type="number" min="0" value={inp.lateDays} onChange={(e) => setReturns((p) => ({ ...p, [r.id]: { ...inp, lateDays: e.target.value } }))} className="h-9 bg-white tabular-nums" />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-medium text-green-900">{isHi ? 'नुकसान कटौती (₹)' : 'Damage (₹)'}</span>
+                          <Input type="number" min="0" value={inp.damage} onChange={(e) => setReturns((p) => ({ ...p, [r.id]: { ...inp, damage: e.target.value } }))} className="h-9 bg-white tabular-nums" />
+                        </label>
+                        <label className="space-y-1 col-span-2 sm:col-span-1">
+                          <span className="text-[11px] font-medium text-green-900">{isHi ? 'वापसी हालत' : 'Condition (Return)'}</span>
+                          <select value={inp.returnCondition} onChange={(e) => setReturns((p) => ({ ...p, [r.id]: { ...inp, returnCondition: e.target.value } }))} className="h-9 w-full rounded-md border border-input bg-white px-2 text-xs">
+                            <option value="Good">{isHi ? 'अच्छी' : 'Good'}</option>
+                            <option value="Minor Wear">{isHi ? 'हल्की घिसावट' : 'Minor Wear'}</option>
+                            <option value="Damaged">{isHi ? 'क्षतिग्रस्त' : 'Damaged'}</option>
+                          </select>
+                        </label>
                       </div>
-                      <Button size="sm" onClick={() => void returnTool(r, Number(inp.lateDays) || 0, Number(inp.damage) || 0, inp.note)} className="w-full h-9 bg-green-600 text-white gap-1.5">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-green-900">{isHi ? 'नुकसान नोट (वैकल्पिक)' : 'Damage note (optional)'}</span>
+                        <Input value={inp.note} onChange={(e) => setReturns((p) => ({ ...p, [r.id]: { ...inp, note: e.target.value } }))} placeholder={isHi ? 'जैसे: टैंक में दरार' : 'e.g. Cracked tank'} className="h-9 bg-white text-xs" />
+                      </label>
+                      <Button size="sm" onClick={() => void returnTool(r, Number(inp.lateDays) || 0, Number(inp.damage) || 0, inp.note, inp.returnCondition)} className="w-full h-9 bg-green-600 text-white gap-1.5">
                         <RotateCcw className="size-3.5" />{isHi ? `रिफंड दर्ज (${formatINR(refund)})` : `Settle Refund (${formatINR(refund)})`}
                       </Button>
                     </>

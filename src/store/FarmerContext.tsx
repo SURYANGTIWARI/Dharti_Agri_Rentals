@@ -455,13 +455,22 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
   }, [refreshFarmerState, showToast])
 
   const rentTool = useCallback<FarmerContextValue['rentTool']>(async (toolId, toolName, toolNameHi, days) => {
+    const { data, error } = await supabase.rpc('request_tool_rental', {
+      p_tool_id: toolId,
+      p_days: days,
+      p_note: null,
+    })
+    if (error) {
+      showToast(error.message, error.message, 'warning')
+      return
+    }
+    await refreshFarmerState()
     showToast(
-      `Demo notice: Ask Staff to complete check-out for ${toolName} (${days}d · ₹${days * 300} + ₹1,000 refundable deposit).`,
-      `डेमो सूचना: ${toolNameHi} (${days} दिन · ₹${days * 300} + ₹1,000 वापसी योग्य जमा) स्टाफ द्वारा जारी किया जाता है।`,
-      'info',
+      `Demo SMS: Tool request ${data.id} sent for ${toolName} (${days}d · ₹${days * 300} + ₹1,000 refundable deposit). Staff will issue it.`,
+      `डेमो SMS: ${toolNameHi} (${days} दिन · ₹${days * 300} + ₹1,000 वापसी योग्य जमा) का अनुरोध ${data.id} स्टाफ को भेज दिया गया।`,
+      'success',
     )
-    void toolId
-  }, [showToast])
+  }, [refreshFarmerState, showToast])
 
   const totalBilled = useMemo(() => billItems.reduce((sum, i) => sum + i.amount, 0), [billItems])
   const totalPaid = useMemo(() => billItems.filter((i) => i.paid).reduce((sum, i) => sum + i.amount, 0), [billItems])

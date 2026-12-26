@@ -12,6 +12,7 @@ import type {
   ServiceRequest,
   SparePart,
   ToolRentalRecord,
+  ToolRequestRecord,
 } from '@/types/farmer'
 
 export interface AdminFarmerRow {
@@ -103,6 +104,7 @@ interface AdminContextValue {
   payments: AdminPaymentRow[]
   dieselEntries: DieselEntryRow[]
   toolRentals: (ToolRentalRecord & { farmerId: string; farmerName: string })[]
+  toolRequests: ToolRequestRecord[]
   spareParts: SparePart[]
   requests: ServiceRequest[]
   locations: MachineLocationRow[]
@@ -146,8 +148,10 @@ interface AdminContextValue {
   toggleLoanEmiPaid: (emi: LoanEmiRecord) => Promise<void>
   runDailyPaymentReminders: () => Promise<{ sentCount: number; skippedCount: number }>
   sendPaymentReminder: (farmer: AdminFarmerRow, dueAmount: number) => Promise<void>
-  checkoutTool: (farmerId: string, toolId: string, days: number) => Promise<void>
-  returnTool: (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string) => Promise<void>
+  checkoutTool: (farmerId: string, toolId: string, days: number, condition?: string) => Promise<void>
+  returnTool: (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string, returnCondition?: string) => Promise<void>
+  issueToolRequest: (req: ToolRequestRecord, condition?: string) => Promise<void>
+  dismissToolRequest: (reqId: string) => Promise<void>
   simulateMapTick: () => void
 }
 
@@ -166,6 +170,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [payments, setPayments] = useState<AdminPaymentRow[]>([])
   const [dieselEntries, setDieselEntries] = useState<DieselEntryRow[]>([])
   const [toolRentals, setToolRentals] = useState<(ToolRentalRecord & { farmerId: string; farmerName: string })[]>([])
+  const [toolRequests, setToolRequests] = useState<ToolRequestRecord[]>([])
   const [spareParts, setSpareParts] = useState<SparePart[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [locations, setLocations] = useState<MachineLocationRow[]>([])
@@ -189,7 +194,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (!user || !['owner', 'staff'].includes(user.role)) return
     try {
       const isOwner = user.role === 'owner'
-      const [flRes, opRes, fmRes, fdRes, bkRes, blRes, pmRes, dsRes, trRes, spRes, rqRes, locRes, vdRes, emiRes, setRes] =
+      const [flRes, opRes, fmRes, fdRes, bkRes, blRes, pmRes, dsRes, trRes, spRes, rqRes, locRes, vdRes, emiRes, setRes, treqRes] =
         await Promise.all([
           isOwner
             ? supabase.from('fleet_units').select('*').order('code')
@@ -210,6 +215,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           isOwner ? supabase.rpc('get_village_dues') : Promise.resolve({ data: [] }),
           isOwner ? supabase.from('loan_emis').select('*').order('next_due_date') : Promise.resolve({ data: [] }),
           supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+          supabase.from('tool_requests').select('*, farmers(name)').order('requested_at', { ascending: false }),
         ])
 
       setFleetUnits(((flRes.data ?? []) as Array<Record<string, unknown>>).map((u) => ({
@@ -270,7 +276,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         checkoutDate: r.checkout_date, dueDate: r.due_date, returnedDate: r.returned_date ?? undefined,
         lateDays: r.late_days, damageDeduction: r.damage_deduction,
         damageNote: r.damage_note ?? undefined, damageNoteHi: r.damage_note_hi ?? undefined,
+        checkoutCondition: r.checkout_condition ?? 'Good',
+        returnCondition: r.return_condition ?? undefined,
         status: r.status,
+      })))
+      setToolRequests((treqRes.data ?? []).map((r) => ({
+        id: r.id,
+        farmerId: r.farmer_id,
+        farmerName: (Array.isArray(r.farmers) ? r.farmers[0]?.name : r.farmers?.name) ?? r.farmer_id,
+        toolId: r.tool_id,
+        toolName: r.tool_name,
+        toolNameHi: r.tool_name_hi,
+        days: Number(r.days),
+        note: r.note ?? undefined,
+        status: r.status,
+        requestedAt: r.requested_at,
       })))
       setSpareParts((spRes.data ?? []).map((p) => ({
         id: p.id, name: p.name, nameHi: p.name_hi, qty: p.qty, minQty: p.min_qty, unitCost: p.unit_cost,
@@ -524,7 +544,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     notify(isHi ? `${farmer.nameHi} को डेमो SMS रिमाइंडर भेजा गया (₹${dueAmount})।` : `Demo reminder SMS sent to ${farmer.name} (₹${dueAmount}).`)
   }, [isHi, notify])
 
-  const checkoutTool = useCallback(async (farmerId: string, toolId: string, days: number) => {
+  const checkoutTool = useCallback(async (farmerId: string, toolId: string, days: number, condition = 'Good') => {
     const due = new Date()
     due.setDate(due.getDate() + Math.max(1, days))
     const isPump = toolId === 'TOOL-PMP'
@@ -535,22 +555,35 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       tool_name_hi: isPump ? 'पानी खींचने का पंप' : 'बैटरी स्प्रेयर (16 लीटर)',
       daily_rate: 300, deposit: 1000, late_fee_per_day: 100,
       checkout_date: getTodayIST(), due_date: due.toISOString().slice(0, 10),
+      checkout_condition: condition.trim() || 'Good',
       late_days: 0, damage_deduction: 0, status: 'Active',
     })
     if (error) { notify(error.message, 'error'); return }
-    notify(isHi ? `औजार ${id} जारी किया गया।` : `Tool ${id} checked out.`)
+    notify(isHi ? `औजार ${id} जारी किया गया (हालत: ${condition})।` : `Tool ${id} checked out (Condition: ${condition}).`)
     await refreshAll()
   }, [isHi, notify, refreshAll])
 
-  const returnTool = useCallback(async (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string) => {
+  const returnTool = useCallback(async (rental: ToolRentalRecord, lateDays: number, damageDeduction: number, damageNote: string, returnCondition = 'Good') => {
     const refund = Math.max(0, rental.deposit - lateDays * rental.lateFeePerDay - damageDeduction)
     await supabase.from('tool_rentals').update({
       status: 'Returned', returned_date: getTodayIST(), late_days: lateDays,
       damage_deduction: damageDeduction, damage_note: damageNote || null, damage_note_hi: damageNote || null,
+      return_condition: returnCondition.trim() || 'Good',
     }).eq('id', rental.id)
-    notify(isHi ? `वापसी दर्ज। रिफंड राशि: ₹${refund}` : `Return recorded. Refund: ₹${refund}`)
+    notify(isHi ? `वापसी दर्ज (${returnCondition})। रिफंड राशि: ₹${refund}` : `Return recorded (${returnCondition}). Refund: ₹${refund}`)
     await refreshAll()
   }, [isHi, notify, refreshAll])
+
+  const issueToolRequest = useCallback(async (req: ToolRequestRecord, condition = 'Good') => {
+    await checkoutTool(req.farmerId, req.toolId, req.days, condition)
+    await supabase.from('tool_requests').update({ status: 'Issued' }).eq('id', req.id)
+    await refreshAll()
+  }, [checkoutTool, refreshAll])
+
+  const dismissToolRequest = useCallback(async (reqId: string) => {
+    await supabase.from('tool_requests').update({ status: 'Dismissed' }).eq('id', reqId)
+    await refreshAll()
+  }, [refreshAll])
 
   const simulateMapTick = useCallback(() => {
     setLocations((prev) =>
@@ -574,13 +607,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     <AdminContext.Provider
       value={{
         loading, fleetUnits, operators, farmers, fields, bookings, billItems, payments,
-        dieselEntries, toolRentals, spareParts, requests, locations, villageDues,
+        dieselEntries, toolRentals, toolRequests, spareParts, requests, locations, villageDues,
         loanEmis, waitingRatePerHour, groupAgreedRates,
         toast, clearToast: () => setToast(null), refreshAll,
         toggleBreakdown, logService, updateSparePart, advanceSubsidy,
         rainReschedule, dismissRequest, convertRequestToBooking, createServiceRequest,
         createGroupBooking, setGroupAgreedRate, setWaitingRate, toggleLoanEmiPaid, runDailyPaymentReminders,
-        sendPaymentReminder, checkoutTool, returnTool,
+        sendPaymentReminder, checkoutTool, returnTool, issueToolRequest, dismissToolRequest,
         simulateMapTick,
       }}
     >
