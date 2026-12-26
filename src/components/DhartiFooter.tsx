@@ -84,8 +84,8 @@ export function DhartiFooter({
       id: 'straw-reaper',
       label: 'Parali Shield / Straw Reaper',
       labelHi: 'पराली सुरक्षा / स्ट्रॉ रीपर',
-      rate: '₹1,200 / acre',
-      rateHi: '₹1,200 / एकड़',
+      rate: 'Ask for rate',
+      rateHi: 'किराया पूछें',
       image: '/equipment/straw-reaper.jpg',
       imageAlt: 'Tractor pulling a straw reaper in a harvested golden wheat field',
       to: targetFor('machine'),
@@ -227,7 +227,11 @@ export function DhartiFooter({
           style={{ color: 'var(--color-muted)' }}
         >
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>© 2026 Dharti Agri Rentals · 40 villages near Indore</span>
+            <span>
+              {isHi
+                ? '© 2026 धरती एग्री रेंटल्स · इंदौर के पास 40 गाँव'
+                : '© 2026 Dharti Agri Rentals · 40 villages near Indore'}
+            </span>
             {showAdminLink && (
               <>
                 <span aria-hidden="true">·</span>

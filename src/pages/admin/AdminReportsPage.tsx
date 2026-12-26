@@ -186,9 +186,16 @@ export function AdminReportsPage() {
         <CardContent className="grid gap-3 md:grid-cols-2">
           {fleetUnits.filter((u) => u.subsidyEligible).map((h) => {
             const cost = h.purchaseCost ?? 2200000
+            const subHi: Record<string, string> = {
+              'Pending Docs': 'दस्तावेज़ बाकी',
+              Applied: 'आवेदन दर्ज',
+              Approved: 'स्वीकृत',
+              Disbursed: 'जारी',
+            }
+            const statusText = isHi ? (subHi[h.subsidyStatus ?? ''] ?? h.subsidyStatus) : h.subsidyStatus
             return (
               <div key={h.id} className="rounded-lg bg-white p-3.5 border border-amber-200 space-y-2 text-sm">
-                <div className="flex justify-between"><strong>{h.code} · {isHi ? h.labelHi : h.label}</strong><span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{h.subsidyStatus}</span></div>
+                <div className="flex justify-between"><strong>{h.code} · {isHi ? h.labelHi : h.label}</strong><span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{statusText}</span></div>
                 <p className="text-xs text-green-800 tabular-nums">{formatINR(cost)} · 40%: <strong>{formatINR(Math.round(cost * 0.4))}</strong></p>
                 {isOwner && (
                   <Button size="sm" onClick={() => void advanceSubsidy(h)} className="bg-amber-600 hover:bg-amber-700 text-white">{isHi ? 'अगला चरण (डेमो)' : 'Advance Stage (Demo)'}</Button>

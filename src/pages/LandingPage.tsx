@@ -148,7 +148,7 @@ export function LandingPage() {
         </section>
 
         {/* Interactive Equipment Gallery */}
-        <EquipmentGallery />
+        <EquipmentGallery lang={lang} />
 
         {/* CTA Section */}
         <section id="get-started" className="mt-20">
