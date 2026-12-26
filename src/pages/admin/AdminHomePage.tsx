@@ -21,7 +21,10 @@ export function AdminHomePage() {
     bookings, fleetUnits, operators, requests, farmers, groupAgreedRates,
     rainReschedule, dismissRequest, convertRequestToBooking, createServiceRequest, createGroupBooking, setGroupAgreedRate,
   } = useAdmin()
+  const [selectedDate, setSelectedDate] = useState<string>(todayIso)
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | string>('all')
+  const [confirmRainOpen, setConfirmRainOpen] = useState(false)
+  const [rainBusy, setRainBusy] = useState(false)
   const [showNewReq, setShowNewReq] = useState(false)
   const [newReq, setNewReq] = useState({
     channel: 'Missed Call' as 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note',
@@ -70,11 +73,21 @@ export function AdminHomePage() {
   const breakdowns = fleetUnits.filter((u) => u.status === 'Breakdown')
   const pendingReqs = requests.filter((r) => r.status === 'Pending')
 
+  const rainDate = selectedDate
+  const rainNextDate = addDaysIST(1, rainDate)
+  const rainCandidates = bookings.filter((b) => b.date === rainDate && b.status === 'Confirmed')
+
   const scheduleRows = dateFilter === 'all'
     ? bookings.filter((b) => b.date >= todayIso).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin)
     : dateFilter === 'today'
       ? todayJobs
-      : bookings.filter((b) => b.date === dateFilter)
+      : bookings.filter((b) => b.date === selectedDate)
+
+  const handleSelectDate = (next: string) => {
+    const val = next || todayIso
+    setSelectedDate(val)
+    setDateFilter(val)
+  }
 
   return (
     <div className="space-y-6">
@@ -89,11 +102,81 @@ export function AdminHomePage() {
               : `${todayJobs.length} jobs today · ${upcomingJobs.length} upcoming · ${farmers.length} registered farmers`}
           </p>
         </div>
-        <Button type="button" size="lg" onClick={() => void rainReschedule(dateFilter !== 'all' && dateFilter !== 'today' ? dateFilter : todayIso)} className="h-11 bg-amber-600 hover:bg-amber-700 text-white font-semibold gap-2">
+        <Button type="button" size="lg" onClick={() => setConfirmRainOpen(true)} className="h-11 bg-amber-600 hover:bg-amber-700 text-white font-semibold gap-2">
           <CloudRain className="size-4" />
           <span>{isHi ? 'एक-टैप बारिश रीशेड्यूल' : 'One-Tap Rain Reschedule'}</span>
         </Button>
       </div>
+
+      {/* Confirmation dialog before moving any booking */}
+      {confirmRainOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rain-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <Card className="w-full max-w-md border-amber-300 bg-white shadow-xl">
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <CloudRain className="size-5 text-amber-600 shrink-0" />
+                <CardTitle id="rain-confirm-title" className="text-lg text-green-900">
+                  {isHi ? 'बारिश रीशेड्यूल की पुष्टि करें' : 'Confirm Rain Reschedule'}
+                </CardTitle>
+              </div>
+              <CardDescription className="text-sm text-green-800 pt-1">
+                {isHi
+                  ? `${formatShortDate(rainDate, lang)} (${rainDate}) की पक्की बुकिंग को ${formatShortDate(rainNextDate, lang)} (${rainNextDate}) पर शिफ्ट किया जाएगा।`
+                  : `Move confirmed bookings from ${formatShortDate(rainDate, lang)} (${rainDate}) to ${formatShortDate(rainNextDate, lang)} (${rainNextDate}).`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-sm text-amber-950">
+                <p>
+                  {isHi ? 'चयनित तारीख:' : 'Selected date:'} <strong className="tabular-nums">{formatShortDate(rainDate, lang)} ({rainDate})</strong>
+                </p>
+                <p className="mt-1">
+                  {isHi ? 'रीशेड्यूल होने वाली पक्की बुकिंग:' : 'Confirmed bookings to move:'} <strong className="tabular-nums">{rainCandidates.length}</strong>
+                </p>
+                {rainCandidates.length === 0 && (
+                  <p className="mt-1.5 text-xs text-amber-800">
+                    {isHi ? 'इस तारीख पर कोई पक्की बुकिंग नहीं है।' : 'There are no confirmed bookings on this date.'}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={rainBusy}
+                  onClick={() => setConfirmRainOpen(false)}
+                  className="h-10 border-green-300 text-green-900"
+                >
+                  {isHi ? 'रद्द करें' : 'Cancel'}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={rainBusy || rainCandidates.length === 0}
+                  onClick={async () => {
+                    setRainBusy(true)
+                    try {
+                      await rainReschedule(rainDate)
+                      setConfirmRainOpen(false)
+                    } finally {
+                      setRainBusy(false)
+                    }
+                  }}
+                  className="h-10 bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                >
+                  {isHi
+                    ? `हाँ, ${rainCandidates.length} बुकिंग रीशेड्यूल करें`
+                    : `Confirm & Move ${rainCandidates.length} Booking${rainCandidates.length === 1 ? '' : 's'}`}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -115,6 +198,8 @@ export function AdminHomePage() {
       {/* Staff/Owner Day Availability Board with Village Travel Time */}
       <DayAvailabilityBoard
         defaultDate={todayIso}
+        selectedDate={selectedDate}
+        onDateChange={handleSelectDate}
         fleetUnits={fleetUnits}
         operators={operators}
         bookings={bookings}
@@ -131,8 +216,8 @@ export function AdminHomePage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setDateFilter('all')} className={`h-9 rounded-full px-3 text-xs font-semibold cursor-pointer ${dateFilter === 'all' ? 'bg-green-600 text-white' : 'border border-green-200 bg-white text-green-900'}`}>{isHi ? 'आज + आने वाले' : 'Today + Upcoming'}</button>
-              <button type="button" onClick={() => setDateFilter('today')} className={`h-9 rounded-full px-3 text-xs font-semibold cursor-pointer ${dateFilter === 'today' ? 'bg-green-600 text-white' : 'border border-green-200 bg-white text-green-900'}`}>{isHi ? 'केवल आज' : 'Today Only'}</button>
-              <Input type="date" value={dateFilter === 'all' || dateFilter === 'today' ? '' : dateFilter} onChange={(e) => setDateFilter(e.target.value || 'all')} className="h-9 w-auto bg-white text-xs" />
+              <button type="button" onClick={() => { setSelectedDate(todayIso); setDateFilter('today') }} className={`h-9 rounded-full px-3 text-xs font-semibold cursor-pointer ${dateFilter === 'today' ? 'bg-green-600 text-white' : 'border border-green-200 bg-white text-green-900'}`}>{isHi ? 'केवल आज' : 'Today Only'}</button>
+              <Input type="date" value={selectedDate} onChange={(e) => handleSelectDate(e.target.value)} aria-label={isHi ? 'शेड्यूल तारीख' : 'Schedule date'} className="h-9 w-auto bg-white text-xs" />
             </div>
           </div>
         </CardHeader>

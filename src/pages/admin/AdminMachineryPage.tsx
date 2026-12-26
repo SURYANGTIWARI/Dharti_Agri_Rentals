@@ -59,7 +59,7 @@ export function AdminMachineryPage() {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-lg text-green-900">{isHi ? 'फ्लीट मैप' : 'Fleet Map'}</CardTitle>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Demo</span>
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{isHi ? 'डेमो' : 'Demo'}</span>
           </div>
           <CardDescription>
             {isHi ? 'हरा: चालू · पीला: सक्रिय/चलती हुई · लाल: ब्रेकडाउन।' : 'Green: Operational · Amber: Moving/Active · Red: Breakdown.'}
@@ -96,10 +96,10 @@ export function AdminMachineryPage() {
                 </div>
                 <p className="text-green-800">{isHi ? 'गाँव:' : 'Village:'} <strong>{getVillageDisplayName(u.homeVillage, lang)}</strong> · {isHi ? 'ऑपरेटर:' : 'Operator:'} {operatorByUnit[u.id] || '—'}</p>
                 <p className="text-green-700">{isHi ? 'काम:' : 'Job:'} {activeJobByUnit[u.id] || (isHi ? 'उपलब्ध' : 'Standby')}</p>
-                <p className="text-green-700 tabular-nums">{isHi ? 'इंजन:' : 'Engine:'} <strong>{u.engineHours}</strong> / {u.serviceDueHours} hrs ({hrsLeft} hrs {isHi ? 'बाकी' : 'left'})</p>
+                <p className="text-green-700 tabular-nums">{isHi ? 'इंजन:' : 'Engine:'} <strong>{u.engineHours}</strong> / {u.serviceDueHours} {isHi ? 'घंटे' : 'hrs'} ({hrsLeft} {isHi ? 'घंटे बाकी' : 'hrs left'})</p>
                 <p className="text-green-700">
                   {isHi ? 'अपडेट:' : 'Updated:'} {loc ? new Date(loc.updatedAt).toLocaleTimeString('en-IN') : '—'}{' '}
-                  {loc?.isSimulated && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">Demo</span>}
+                  {loc?.isSimulated && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">{isHi ? 'डेमो' : 'Demo'}</span>}
                 </p>
                 {isOwner && (
                   <div className="flex gap-2 pt-1">

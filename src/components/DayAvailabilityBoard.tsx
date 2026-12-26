@@ -7,19 +7,29 @@ import type { BookingRecord, FleetUnit, Operator } from '@/types/farmer'
 
 export function DayAvailabilityBoard({
   defaultDate,
+  selectedDate,
+  onDateChange,
   fleetUnits,
   operators,
   bookings,
   lang,
 }: {
   defaultDate: string
+  selectedDate?: string
+  onDateChange?: (date: string) => void
   fleetUnits: FleetUnit[]
   operators: Operator[]
   bookings: BookingRecord[]
   lang: 'en' | 'hi'
 }) {
   const isHi = lang === 'hi'
-  const [date, setDate] = useState(defaultDate)
+  const [internalDate, setInternalDate] = useState(defaultDate)
+  const date = selectedDate ?? internalDate
+  const setDate = (next: string) => {
+    const val = next || defaultDate
+    if (onDateChange) onDateChange(val)
+    else setInternalDate(val)
+  }
   const [tab, setTab] = useState<'machines' | 'operators'>('machines')
 
   const dayActive = bookings.filter(
@@ -45,7 +55,7 @@ export function DayAvailabilityBoard({
                 {isHi ? `ऑपरेटर (${operators.length})` : `Operators (${operators.length})`}
               </button>
             </div>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value || defaultDate)} className="h-9 w-auto bg-white text-xs" />
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={isHi ? 'उपलब्धता बोर्ड की तारीख' : 'Availability board date'} className="h-9 w-auto bg-white text-xs" />
           </div>
         </div>
         <CardDescription className="text-xs">
