@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { getTodayIST } from '@/lib/dateUtils'
 import { formatINR, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
-import { statusLabel } from '@/lib/farmerTranslations'
+import { fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
 import { buildBillWhatsAppUrl } from '@/lib/whatsappShare'
 import { useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
@@ -31,6 +31,27 @@ export function AdminBillsPage() {
   const visibleBills = billItems.filter((b) => (filter === 'all' ? true : filter === 'due' ? !b.paid : b.paid))
   const totalDue = billItems.filter((b) => !b.paid).reduce((s, b) => s + b.amount, 0)
   const totalPaid = billItems.filter((b) => b.paid).reduce((s, b) => s + b.amount, 0)
+  const unitLabel = (u: string) => (isHi ? (u === 'hour' ? 'घंटा' : u === 'acre' ? 'एकड़' : u) : u)
+  const methodLabel = (m: string) => {
+    if (!isHi) return m
+    if (m === 'Cash') return 'नकद'
+    if (m === 'After Crop Sale') return 'फसल बिकने के बाद'
+    return m
+  }
+  const conditionLabel = (c?: string) => {
+    const val = c ?? 'Good'
+    if (!isHi) return val
+    if (val === 'Good') return 'अच्छी'
+    if (val === 'Minor Wear') return 'हल्की घिसावट'
+    if (val === 'Needs Check') return 'जांच आवश्यक'
+    if (val === 'Damaged') return 'क्षतिग्रस्त'
+    return val
+  }
+  const farmerNameById = (id: string | undefined, fallback: string | undefined) => {
+    if (!isHi) return fallback ?? id ?? ''
+    const f = id ? farmers.find((x) => x.id === id) : undefined
+    return f?.nameHi ?? fallback ?? id ?? ''
+  }
 
   return (
     <div className="space-y-6">
@@ -80,8 +101,8 @@ export function AdminBillsPage() {
             return (
               <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-green-100 bg-white px-3.5 py-2.5 text-sm">
                 <div>
-                  <p className="font-semibold text-green-900">{farmer ? (isHi ? farmer.nameHi : farmer.name) : b.farmerId} · {b.fieldName}</p>
-                  <p className="text-xs text-green-700 tabular-nums">{getVillageDisplayName(b.village, lang)} · {formatShortDate(b.billDate, lang)} · {b.quantity} {b.unit} × {formatINR(b.rate)}</p>
+                  <p className="font-semibold text-green-900">{farmer ? (isHi ? farmer.nameHi : farmer.name) : b.farmerId} · {fieldDisplayName(b.fieldName, lang)}</p>
+                  <p className="text-xs text-green-700 tabular-nums">{getVillageDisplayName(b.village, lang)} · {formatShortDate(b.billDate, lang)} · {b.quantity} {unitLabel(b.unit)} × {formatINR(b.rate)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <strong className="tabular-nums text-green-900">{formatINR(b.amount)}</strong>
@@ -127,7 +148,7 @@ export function AdminBillsPage() {
             const farmer = farmers.find((f) => f.id === p.farmerId)
             return (
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-green-50/50 px-3.5 py-2 text-xs">
-                <span><strong>{farmer ? (isHi ? farmer.nameHi : farmer.name) : p.farmerId}</strong> · {p.method} · {formatShortDate(p.paymentDate, lang)} · <span className="font-mono">{p.smsRef}</span></span>
+                <span><strong>{farmer ? (isHi ? farmer.nameHi : farmer.name) : p.farmerId}</strong> · {methodLabel(p.method)} · {formatShortDate(p.paymentDate, lang)} · <span className="font-mono">{p.smsRef}</span></span>
                 <strong className="text-sm text-green-900 tabular-nums">{formatINR(p.amount)}</strong>
               </div>
             )
@@ -150,7 +171,7 @@ export function AdminBillsPage() {
               </p>
               {toolRequests.filter((r) => r.status === 'Pending').map((req) => (
                 <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs border border-amber-200">
-                  <span><strong>{req.farmerName}</strong> · {isHi ? req.toolNameHi : req.toolName} · {req.days} {isHi ? 'दिन' : 'day(s)'}</span>
+                  <span><strong>{farmerNameById(req.farmerId, req.farmerName)}</strong> · {isHi ? req.toolNameHi : req.toolName} · {req.days} {isHi ? 'दिन' : 'day(s)'}</span>
                   <div className="flex gap-1.5">
                     <Button size="sm" onClick={() => void issueToolRequest(req, 'Good')} className="h-7 text-xs bg-green-600 text-white">{isHi ? 'जारी करें' : 'Issue Tool'}</Button>
                     <Button size="sm" variant="outline" onClick={() => void dismissToolRequest(req.id)} className="h-7 text-xs">{isHi ? 'हटाएं' : 'Dismiss'}</Button>
@@ -164,7 +185,7 @@ export function AdminBillsPage() {
             <label className="space-y-1">
               <span className="font-medium text-green-900">{isHi ? 'किसान' : 'Farmer'}</span>
               <select value={checkout.farmerId} onChange={(e) => setCheckout((s) => ({ ...s, farmerId: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2.5 text-sm">
-                {farmers.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.village})</option>)}
+                {farmers.map((f) => <option key={f.id} value={f.id}>{isHi ? f.nameHi : f.name} ({getVillageDisplayName(f.village, lang)})</option>)}
               </select>
             </label>
             <label className="space-y-1">
@@ -181,7 +202,7 @@ export function AdminBillsPage() {
             <label className="space-y-1">
               <span className="font-medium text-green-900">{isHi ? 'चेक-आउट हालत' : 'Condition (Check-out)'}</span>
               <select value={checkout.condition} onChange={(e) => setCheckout((s) => ({ ...s, condition: e.target.value }))} className="h-10 w-full rounded-md border border-input bg-white px-2.5 text-sm">
-                <option value="Good">{isHi ? 'अच्छी (Good)' : 'Good'}</option>
+                <option value="Good">{isHi ? 'अच्छी' : 'Good'}</option>
                 <option value="Minor Wear">{isHi ? 'हल्की घिसावट' : 'Minor Wear'}</option>
                 <option value="Needs Check">{isHi ? 'जांच आवश्यक' : 'Needs Check'}</option>
               </select>
@@ -199,10 +220,10 @@ export function AdminBillsPage() {
                 <div key={r.id} className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${isOverdue ? 'border-red-300 bg-red-50/40' : 'border-green-200 bg-white'}`}>
                   <div className="flex flex-wrap justify-between gap-2">
                     <div>
-                      <strong className="text-sm text-green-900">{isHi ? r.toolNameHi : r.toolName} · {r.farmerName}</strong>
+                      <strong className="text-sm text-green-900">{isHi ? r.toolNameHi : r.toolName} · {farmerNameById(r.farmerId, r.farmerName)}</strong>
                       <p className="text-[11px] text-green-700 mt-0.5">
-                        {isHi ? 'वापसी तारीख:' : 'Due:'} {formatShortDate(r.dueDate, lang)} · {isHi ? 'चेक-आउट हालत:' : 'Out:'} <strong>{r.checkoutCondition ?? 'Good'}</strong>
-                        {r.returnCondition ? ` · ${isHi ? 'वापसी हालत:' : 'In:'} ${r.returnCondition}` : ''}
+                        {isHi ? 'वापसी तारीख:' : 'Due:'} {formatShortDate(r.dueDate, lang)} · {isHi ? 'चेक-आउट हालत:' : 'Out:'} <strong>{conditionLabel(r.checkoutCondition)}</strong>
+                        {r.returnCondition ? ` · ${isHi ? 'वापसी हालत:' : 'In:'} ${conditionLabel(r.returnCondition)}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

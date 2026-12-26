@@ -835,7 +835,7 @@ export function FarmerBookingsPage() {
                   </span>
                   <div>
                     <p className="font-semibold text-green-900 dark:text-green-100">
-                      {q.isOwnBooking ? (lang === 'hi' ? 'आप (आपकी बुकिंग)' : 'You') : q.farmerLabel}
+                      {q.isOwnBooking ? (lang === 'hi' ? 'आप (आपकी बुकिंग)' : 'You') : (lang === 'hi' ? 'कतार में किसान' : q.farmerLabel)}
                     </p>
                     <p className="text-xs text-green-700 dark:text-green-300">
                       {formatShortDate(q.date, lang)} · {TIME_SLOTS.find((s) => s.id === q.slotId)?.label} · {getVillageDisplayName(q.village, lang)}

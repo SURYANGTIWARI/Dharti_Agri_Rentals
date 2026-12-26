@@ -331,6 +331,7 @@ const FIELD_HI: Record<string, string> = {
   'Borewell Field': 'बोरवेल वाला खेत',
   'West Road Plot': 'पश्चिम सड़क खेत',
   'Panchayat Plot': 'पंचायत वाला खेत',
+  'Temple Side Farm': 'मंदिर वाला खेत',
   'Missed Call Request Plot': 'मिस्ड कॉल अनुरोध खेत',
   'Call Request Plot': 'कॉल अनुरोध खेत',
   'WhatsApp Request Plot': 'WhatsApp अनुरोध खेत',

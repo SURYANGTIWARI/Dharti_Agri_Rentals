@@ -47,6 +47,9 @@ export function AdminReportsPage() {
   const totalDue = scopedBills.filter((b) => !b.paid).reduce((s, b) => s + b.amount, 0)
   const totalDiesel = scopedDiesel.reduce((s, d) => s + d.totalCost, 0)
   const totalLitres = scopedDiesel.reduce((s, d) => s + d.litres, 0)
+  const avgUtil = fleetUnits.length
+    ? Math.round(fleetUnits.reduce((s, u) => s + u.utilizationPct, 0) / fleetUnits.length)
+    : 0
 
   const handleDownloadCsv = () => {
     const header = 'Code,Label,Village,EngineHours,BilledIncome,DieselCost,Net,Status\n'
@@ -105,17 +108,18 @@ export function AdminReportsPage() {
           <CardTitle className="text-lg text-green-900">{isHi ? 'प्रति मशीन रिपोर्ट' : 'Per-Machine Summary'}</CardTitle>
           <CardDescription>
             {isHi
-              ? `${cutoff} से ${todayIst}: कुल बिल ${formatINR(totalIncome)} (चुकता ${formatINR(totalPaid)} + बकाया ${formatINR(totalDue)}) · डीजल ${formatINR(totalDiesel)}`
-              : `${cutoff} to ${todayIst}: Billed ${formatINR(totalIncome)} (Paid ${formatINR(totalPaid)} + Due ${formatINR(totalDue)}) · Diesel ${formatINR(totalDiesel)}`}
+              ? `${cutoff} से ${todayIst}: कुल बिल ${formatINR(totalIncome)} (चुकता ${formatINR(totalPaid)} + बकाया ${formatINR(totalDue)}) · डीजल ${formatINR(totalDiesel)} · उपयोग दर ${avgUtil}%`
+              : `${cutoff} to ${todayIst}: Billed ${formatINR(totalIncome)} (Paid ${formatINR(totalPaid)} + Due ${formatINR(totalDue)}) · Diesel ${formatINR(totalDiesel)} · Utilisation ${avgUtil}%`}
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-xs sm:text-sm text-left min-w-[560px]">
+          <table className="w-full text-xs sm:text-sm text-left min-w-[620px]">
             <thead>
               <tr className="border-b border-green-200 text-green-700">
                 <th className="py-2 pr-3">{isHi ? 'मशीन' : 'Machine'}</th>
                 <th className="py-2 pr-3">{isHi ? 'गाँव' : 'Village'}</th>
                 <th className="py-2 pr-3 text-right">{isHi ? 'घंटे' : 'Hrs'}</th>
+                <th className="py-2 pr-3 text-right">{isHi ? 'उपयोग %' : 'Util %'}</th>
                 <th className="py-2 pr-3 text-right">{isHi ? 'बिल आय' : 'Billed'}</th>
                 <th className="py-2 pr-3 text-right">{isHi ? 'डीजल खर्च' : 'Diesel'}</th>
                 <th className="py-2 text-right">{isHi ? 'शुद्ध' : 'Net'}</th>
@@ -127,6 +131,7 @@ export function AdminReportsPage() {
                   <td className="py-2 pr-3 font-medium text-green-900">{u.code} · {isHi ? u.labelHi : u.label}</td>
                   <td className="py-2 pr-3">{getVillageDisplayName(u.homeVillage, lang)}</td>
                   <td className="py-2 pr-3 text-right">{u.engineHours}</td>
+                  <td className="py-2 pr-3 text-right">{u.utilizationPct}%</td>
                   <td className="py-2 pr-3 text-right">{formatINR(rev)}</td>
                   <td className="py-2 pr-3 text-right text-amber-700">{formatINR(diesel)}</td>
                   <td className={`py-2 text-right font-semibold ${net < 0 ? 'text-red-700' : 'text-green-800'}`}>{formatINR(net)}</td>
@@ -136,6 +141,7 @@ export function AdminReportsPage() {
             <tfoot>
               <tr className="border-t-2 border-green-200 font-bold text-green-900 tabular-nums">
                 <td className="py-2.5 pr-3" colSpan={3}>{isHi ? 'कुल योग' : 'Total'}</td>
+                <td className="py-2.5 pr-3 text-right">{avgUtil}%</td>
                 <td className="py-2.5 pr-3 text-right">{formatINR(totalIncome)}</td>
                 <td className="py-2.5 pr-3 text-right text-amber-800">{formatINR(totalDiesel)}</td>
                 <td className="py-2.5 text-right">{formatINR(totalIncome - totalDiesel)}</td>
@@ -152,7 +158,7 @@ export function AdminReportsPage() {
           <CardContent className="space-y-2 max-h-80 overflow-y-auto">
             {operators.map((op) => (
               <div key={op.id} className="flex justify-between rounded-lg bg-green-50/60 px-3 py-2 text-sm">
-                <div><p className="font-semibold text-green-900">{isHi ? op.nameHi : op.name}</p><p className="text-xs text-green-700 tabular-nums">{op.hoursLogged} hrs × {formatINR(op.hourlyPayRate)}</p></div>
+                <div><p className="font-semibold text-green-900">{isHi ? op.nameHi : op.name}</p><p className="text-xs text-green-700 tabular-nums">{op.hoursLogged} {isHi ? 'घंटे' : 'hrs'} × {formatINR(op.hourlyPayRate)}</p></div>
                 <strong className="tabular-nums text-green-900">{formatINR(Math.round(op.hoursLogged * op.hourlyPayRate))}</strong>
               </div>
             ))}
@@ -163,14 +169,14 @@ export function AdminReportsPage() {
         <Card className="border-green-200">
           <CardHeader>
             <div className="flex items-center gap-2"><Fuel className="size-5 text-amber-600" /><CardTitle className="text-lg text-green-900">{isHi ? 'डीजल प्रविष्टियाँ' : 'Diesel Entries'}</CardTitle></div>
-            <CardDescription>{totalLitres.toFixed(1)} L · {formatINR(totalDiesel)}</CardDescription>
+            <CardDescription>{totalLitres.toFixed(1)} {isHi ? 'ली.' : 'L'} · {formatINR(totalDiesel)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 max-h-80 overflow-y-auto">
             {scopedDiesel.length === 0 ? (
               <p className="text-sm text-green-700">{isHi ? 'इस अवधि में कोई डीजल प्रविष्टि नहीं।' : 'No diesel entries in this range.'}</p>
             ) : scopedDiesel.map((d) => (
               <div key={d.id} className="flex justify-between rounded-lg border border-green-100 bg-white px-3 py-2 text-xs">
-                <span><strong>{d.machineUnitId}</strong> · {formatShortDate(d.entryDate, lang)} · {d.litres} L</span>
+                <span><strong>{d.machineUnitId}</strong> · {formatShortDate(d.entryDate, lang)} · {d.litres} {isHi ? 'ली.' : 'L'}</span>
                 <strong className="tabular-nums text-amber-800">{formatINR(d.totalCost)}</strong>
               </div>
             ))}

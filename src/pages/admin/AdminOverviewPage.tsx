@@ -78,8 +78,8 @@ export function AdminOverviewPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'बिल आय (समान रेंज)' : 'Billed Income'}</p><p className="text-xl sm:text-2xl font-bold text-green-900 tabular-nums">{formatINR(income)}</p></CardContent></Card>
-        <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'चुकता (Paid)' : 'Paid'}</p><p className="text-xl sm:text-2xl font-bold text-green-700 tabular-nums">{formatINR(paidTotal)}</p></CardContent></Card>
-        <Card className="border-amber-200 bg-amber-50/40 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-amber-800">{isHi ? 'बकाया (Due)' : 'Due'}</p><p className="text-xl sm:text-2xl font-bold text-amber-900 tabular-nums">{formatINR(totalDues)}</p></CardContent></Card>
+        <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'चुकता' : 'Paid'}</p><p className="text-xl sm:text-2xl font-bold text-green-700 tabular-nums">{formatINR(paidTotal)}</p></CardContent></Card>
+        <Card className="border-amber-200 bg-amber-50/40 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-amber-800">{isHi ? 'बकाया' : 'Due'}</p><p className="text-xl sm:text-2xl font-bold text-amber-900 tabular-nums">{formatINR(totalDues)}</p></CardContent></Card>
         <Card className="border-green-200 py-4 gap-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'डीजल खर्च' : 'Diesel Cost'}</p><p className="text-xl sm:text-2xl font-bold text-amber-700 tabular-nums">{formatINR(runningCost)}</p></CardContent></Card>
         <Card className="border-green-200 py-4 gap-1 col-span-2 lg:col-span-1"><CardContent className="px-4"><p className="text-xs text-green-700">{isHi ? 'उपयोग दर' : 'Utilisation'}</p><p className="text-xl sm:text-2xl font-bold text-green-900 tabular-nums">{avgUtil}%</p></CardContent></Card>
       </div>

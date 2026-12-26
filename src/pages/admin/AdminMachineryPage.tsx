@@ -12,7 +12,7 @@ export function AdminMachineryPage() {
   const { user, lang } = useAuth()
   const isHi = lang === 'hi'
   const isOwner = user?.role === 'owner'
-  const { fleetUnits, operators, bookings, spareParts, locations, toggleBreakdown, logService, updateSparePart, logDieselRefill, simulateMapTick } = useAdmin()
+  const { fleetUnits, operators, farmers, bookings, spareParts, locations, toggleBreakdown, logService, updateSparePart, logDieselRefill, simulateMapTick } = useAdmin()
   const [simRunning, setSimRunning] = useState(true)
   const [refill, setRefill] = useState({ machineUnitId: 'TR-1', litres: '20', rate: '95', note: '' })
 
@@ -28,8 +28,10 @@ export function AdminMachineryPage() {
     const job = bookings.find((b) => b.machineUnitId === unit.id && (b.status === 'In Progress' || b.status === 'Confirmed'))
     if (job) {
       const op = operators.find((o) => o.id === job.operatorId)
+      const f = farmers.find((x) => x.id === job.farmerId)
+      const fLabel = isHi ? (f?.nameHi ?? job.farmerLabel) : job.farmerLabel
       operatorByUnit[unit.id] = isHi ? (op?.nameHi ?? '') : (op?.name ?? '')
-      activeJobByUnit[unit.id] = `${job.farmerLabel} (${getVillageDisplayName(job.village, lang)})`
+      activeJobByUnit[unit.id] = `${fLabel} (${getVillageDisplayName(job.village, lang)})`
     }
   }
 
@@ -166,7 +168,7 @@ export function AdminMachineryPage() {
             <div key={p.id} className="flex items-center justify-between rounded-lg border border-green-100 bg-white px-3.5 py-2.5 text-sm">
               <div>
                 <p className="font-semibold text-green-900">{isHi ? p.nameHi : p.name}</p>
-                <p className={`text-xs ${p.qty < p.minQty ? 'text-amber-700 font-semibold' : 'text-green-700'}`}>{p.qty < p.minQty ? (isHi ? `कम स्टॉक (मिनिमम ${p.minQty})` : `Low stock (min ${p.minQty})`) : 'OK'}</p>
+                <p className={`text-xs ${p.qty < p.minQty ? 'text-amber-700 font-semibold' : 'text-green-700'}`}>{p.qty < p.minQty ? (isHi ? `कम स्टॉक (मिनिमम ${p.minQty})` : `Low stock (min ${p.minQty})`) : (isHi ? 'ठीक' : 'OK')}</p>
               </div>
               {isOwner ? (
                 <div className="flex items-center gap-1.5">

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { MACHINE_LISTINGS } from '@/data/farmerDemoData'
 import { addDaysIST, getTodayIST } from '@/lib/dateUtils'
 import { INDORE_VILLAGES, TIME_SLOTS, computeQueuePositions, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
-import { fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
+import { cropLabel, fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
 import { useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
 import type { MachineTypeId } from '@/types/farmer'
@@ -46,9 +46,21 @@ export function AdminHomePage() {
     slotId: 'morning',
     agreedRate: '',
   })
+  const channelLabel = (ch: string) => {
+    if (!isHi) return ch
+    if (ch === 'Missed Call') return 'मिस्ड कॉल'
+    if (ch === 'Voice Note') return 'वॉइस नोट'
+    if (ch === 'Call') return 'कॉल'
+    return ch
+  }
+  const displayFarmerLabel = (farmerId: string, fallback: string) => {
+    if (!isHi) return fallback
+    const f = farmers.find((x) => x.id === farmerId)
+    return f?.nameHi ?? fallback
+  }
+
   const ownerSetGroupRate = groupAgreedRates[grp.machineTypeId] ?? 0
   const hasGroupRate = ownerSetGroupRate > 0
-
   const todayJobs = bookings.filter((b) => b.date === todayIso)
   const upcomingJobs = bookings.filter((b) => b.date > todayIso)
   const queuePositions = computeQueuePositions(bookings)
@@ -143,7 +155,7 @@ export function AdminHomePage() {
                       </span>
                       <span className={`rounded-full px-2 py-0.5 font-semibold ${b.status === 'Queued' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>{statusLabel(b.status, lang)}</span>
                     </div>
-                    <p className="font-semibold text-sm text-green-900">{b.farmerLabel}</p>
+                    <p className="font-semibold text-sm text-green-900">{displayFarmerLabel(b.farmerId, b.farmerLabel)}</p>
                     <p className="text-green-700">{isHi ? m?.nameHi : m?.name} · {fieldDisplayName(b.fieldName, lang)} ({getVillageDisplayName(b.village, lang)})</p>
                     <p className="text-green-700 tabular-nums">{formatShortDate(b.date, lang)} · {slot} · {isHi ? op?.nameHi : op?.name}</p>
                   </div>
@@ -169,7 +181,7 @@ export function AdminHomePage() {
                     {queuePositions[q.id] ?? 1}
                   </span>
                   <div className="min-w-0">
-                    <p className="font-semibold text-green-900 truncate">{q.farmerLabel}</p>
+                    <p className="font-semibold text-green-900 truncate">{displayFarmerLabel(q.farmerId, q.farmerLabel)}</p>
                     <p className="text-xs text-green-700">{formatShortDate(q.date, lang)} · {getVillageDisplayName(q.village, lang)} · {isHi ? MACHINE_LISTINGS.find((m) => m.id === q.machineTypeId)?.nameHi : MACHINE_LISTINGS.find((m) => m.id === q.machineTypeId)?.name}</p>
                   </div>
                 </div>
@@ -208,10 +220,10 @@ export function AdminHomePage() {
               >
                 <div className="grid grid-cols-2 gap-2">
                   <select value={newReq.channel} onChange={(e) => setNewReq((s) => ({ ...s, channel: e.target.value as 'Call' | 'WhatsApp' | 'Missed Call' | 'Voice Note' }))} className="h-9 rounded-md border border-input bg-white px-2">
-                    <option value="Missed Call">Missed Call</option>
-                    <option value="Voice Note">Voice Note</option>
-                    <option value="Call">Call</option>
-                    <option value="WhatsApp">WhatsApp</option>
+                    <option value="Missed Call">{channelLabel('Missed Call')}</option>
+                    <option value="Voice Note">{channelLabel('Voice Note')}</option>
+                    <option value="Call">{channelLabel('Call')}</option>
+                    <option value="WhatsApp">{channelLabel('WhatsApp')}</option>
                   </select>
                   <select value={newReq.village} onChange={(e) => setNewReq((s) => ({ ...s, village: e.target.value }))} className="h-9 rounded-md border border-input bg-white px-2">
                     {INDORE_VILLAGES.map((v) => <option key={v} value={v}>{getVillageDisplayName(v, lang)}</option>)}
@@ -226,7 +238,7 @@ export function AdminHomePage() {
                     {MACHINE_LISTINGS.map((m) => <option key={m.id} value={m.id}>{isHi ? m.nameHi : m.name}</option>)}
                   </select>
                   <select value={newReq.crop} onChange={(e) => setNewReq((s) => ({ ...s, crop: e.target.value }))} className="h-9 rounded-md border border-input bg-white px-2">
-                    {['Wheat', 'Soybean', 'Chana', 'Garlic', 'Onion', 'Potato'].map((c) => <option key={c} value={c}>{c}</option>)}
+                    {['Wheat', 'Soybean', 'Chana', 'Garlic', 'Onion', 'Potato'].map((c) => <option key={c} value={c}>{cropLabel(c, lang)}</option>)}
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -243,10 +255,10 @@ export function AdminHomePage() {
                     {r.channel === 'WhatsApp' ? <MessageCircle className="size-4 text-green-600" /> : r.channel === 'Voice Note' ? <Mic className="size-4 text-purple-600" /> : r.channel === 'Missed Call' ? <PhoneMissed className="size-4 text-amber-600" /> : <PhoneCall className="size-4 text-blue-600" />}
                     {isHi ? r.farmerNameHi : r.farmerName} ({getVillageDisplayName(r.village, lang)})
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === 'Booked' ? 'bg-green-200 text-green-900' : 'bg-green-100 text-green-800'}`}>{r.status === 'Booked' ? (isHi ? 'बुक हो गया' : 'Booked') : r.channel}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === 'Booked' ? 'bg-green-200 text-green-900' : 'bg-green-100 text-green-800'}`}>{r.status === 'Booked' ? (isHi ? 'बुक हो गया' : 'Booked') : channelLabel(r.channel)}</span>
                 </div>
                 <CardDescription className="text-xs">
-                  {isHi ? r.noteHi : r.note} · {r.crop ?? 'Wheat'} · {formatShortDate(r.preferredDate, lang)}
+                  {isHi ? r.noteHi : r.note} · {cropLabel(r.crop ?? 'Wheat', lang)} · {formatShortDate(r.preferredDate, lang)}
                   {r.voiceNoteUrl && (
                     <> · <a href={r.voiceNoteUrl} target="_blank" rel="noopener noreferrer" className="underline text-green-800 font-medium">{isHi ? 'वॉइस नोट सुनें' : 'Open voice note'}</a></>
                   )}
