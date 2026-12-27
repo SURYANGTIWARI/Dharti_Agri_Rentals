@@ -110,6 +110,11 @@ export interface BatchBookingResult {
   showStrawReaperSuggestion: boolean
 }
 
+export interface SlotCapacityResult {
+  isPast: boolean
+  capacity: Record<MachineTypeId, { free: number; total: number }>
+}
+
 interface FarmerContextValue {
   lang: FarmerLang
   setLang: (lang: FarmerLang) => void
@@ -160,12 +165,19 @@ interface FarmerContextValue {
     date: string
     slotId: string
   }) => Promise<BatchAvailabilityResult>
+  getSlotCapacity: (input: {
+    items: BookingOrderItem[]
+    village: string
+    date: string
+    slotId: string
+  }) => Promise<SlotCapacityResult>
   addField: (field: Omit<SavedField, 'id'>) => Promise<SavedField>
   createBooking: (input: {
     machineTypeId: MachineTypeId
     fieldId: string
     date: string
     slotId: string
+    joinWaitlist?: boolean
   }) => Promise<{ booking: BookingRecord; wasQueued: boolean; showStrawReaperSuggestion: boolean }>
   createBookingBatch: (input: {
     items: BookingOrderItem[]
@@ -421,6 +433,17 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
     return data
   }, [])
 
+  const getSlotCapacity = useCallback<FarmerContextValue['getSlotCapacity']>(async (input) => {
+    const { data, error } = await supabase.rpc('get_slot_capacity', {
+      p_items: input.items,
+      p_village: input.village,
+      p_booking_date: input.date,
+      p_slot_id: input.slotId,
+    })
+    if (error) throw error
+    return data as SlotCapacityResult
+  }, [])
+
   const addField = useCallback<FarmerContextValue['addField']>(async (input) => {
     if (!user?.farmerId) throw new Error('Farmer profile not linked.')
     const id = `FLD-${Math.random().toString(36).slice(2, 7).toUpperCase()}`
@@ -449,6 +472,7 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
       p_field_id: input.fieldId,
       p_booking_date: input.date,
       p_slot_id: input.slotId,
+      p_join_waitlist: Boolean(input.joinWaitlist),
     })
     if (error) throw error
     await refreshFarmerState()
@@ -588,7 +612,7 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
         toast, clearToast: () => setToast(null),
         totalDue, totalBilled, totalPaid,
         preselectedMachine, setPreselectedMachine,
-        refreshFarmerState, checkSlot, checkOrderAvailability, addField, createBooking, createBookingBatch,
+        refreshFarmerState, checkSlot, checkOrderAvailability, getSlotCapacity, addField, createBooking, createBookingBatch,
         requestRateSms, confirmOperatorWork, recordPayment, rentTool,
       }}
     >

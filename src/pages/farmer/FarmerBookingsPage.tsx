@@ -39,8 +39,8 @@ import {
 import type { MachineTypeId } from '@/types/farmer'
 import {
   useFarmer,
-  type BatchAvailabilityResult,
   type BatchBookingResult,
+  type SlotCapacityResult,
 } from '@/store/FarmerContext'
 
 export function FarmerBookingsPage() {
@@ -54,7 +54,8 @@ export function FarmerBookingsPage() {
     preselectedMachine,
     setPreselectedMachine,
     addField,
-    checkOrderAvailability,
+    getSlotCapacity,
+    createBooking,
     createBookingBatch,
     requestRateSms,
     confirmOperatorWork,
@@ -79,7 +80,9 @@ export function FarmerBookingsPage() {
   const [showAddField, setShowAddField] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [bookingError, setBookingError] = useState<string | null>(null)
-  const [orderAvailability, setOrderAvailability] = useState<BatchAvailabilityResult | null>(null)
+  const [capacityNotice, setCapacityNotice] = useState<string | null>(null)
+  const [slotCapacity, setSlotCapacity] = useState<SlotCapacityResult | null>(null)
+  const [joiningWaitlistFor, setJoiningWaitlistFor] = useState<MachineTypeId | null>(null)
   const [bighaDistrict, setBighaDistrict] = useState<string>('indore')
   const [bighaInput, setBighaInput] = useState<string>('')
   const [lastOrderConfirmation, setLastOrderConfirmation] = useState<{
@@ -113,12 +116,14 @@ export function FarmerBookingsPage() {
   )
   const totalSelectedCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0)
   const selectedField = fields.find((f) => f.id === fieldId) ?? fields[0]
+  const activeVillage = selectedField?.village ?? selectedVillage
   const currentSlot = TIME_SLOTS.find((s) => s.id === slotId) ?? TIME_SLOTS[0]
   const selectedDatePast = isPastDateIST(date)
   const selectedSlotPast = isSlotPastIST(date, currentSlot.startMin)
 
   const handleDateChange = (nextDate: string) => {
     setBookingError(null)
+    setCapacityNotice(null)
     setDate(nextDate)
     if (isSlotPastIST(nextDate, currentSlot.startMin)) {
       const nextValid = TIME_SLOTS.find((s) => !isSlotPastIST(nextDate, s.startMin))
@@ -128,34 +133,68 @@ export function FarmerBookingsPage() {
 
   const updateQty = (id: MachineTypeId, delta: number) => {
     setBookingError(null)
-    setQuantities((prev) => ({
-      ...prev,
-      [id]: Math.max(0, Math.min(5, (prev[id] ?? 0) + delta)),
-    }))
+    setCapacityNotice(null)
+    const maxFree = slotCapacity?.capacity[id]?.free ?? 0
+    setQuantities((prev) => {
+      const curr = prev[id] ?? 0
+      const target = curr + delta
+      if (delta > 0 && slotCapacity && target > maxFree) {
+        return { ...prev, [id]: Math.max(0, maxFree) }
+      }
+      return {
+        ...prev,
+        [id]: Math.max(0, Math.min(slotCapacity ? maxFree : 8, target)),
+      }
+    })
   }
 
   useEffect(() => {
-    if (!selectedField || selectedItems.length === 0) {
-      setOrderAvailability(null)
-      return
-    }
+    if (!activeVillage || !date || !slotId) return
     let cancelled = false
-    void checkOrderAvailability({
-      items: selectedItems.map((i) => ({ machineTypeId: i.machineTypeId, quantity: i.quantity })),
-      village: selectedField.village,
+    const itemsPayload = MACHINE_LISTINGS.filter((m) => (quantities[m.id] ?? 0) > 0).map((m) => ({
+      machineTypeId: m.id,
+      quantity: quantities[m.id] ?? 0,
+    }))
+    void getSlotCapacity({
+      items: itemsPayload,
+      village: activeVillage,
       date,
       slotId,
     })
       .then((res) => {
-        if (!cancelled) setOrderAvailability(res)
+        if (cancelled) return
+        setSlotCapacity(res)
+        if (!res.isPast) {
+          setQuantities((prev) => {
+            const next = { ...prev }
+            const reduced: string[] = []
+            for (const m of MACHINE_LISTINGS) {
+              const free = res.capacity[m.id]?.free ?? 0
+              if (next[m.id] > free) {
+                const name = lang === 'hi' ? m.nameHi : m.name
+                reduced.push(`${name}: ${next[m.id]} → ${free}`)
+                next[m.id] = free
+              }
+            }
+            if (reduced.length > 0) {
+              setCapacityNotice(
+                lang === 'hi'
+                  ? `उपलब्ध संख्या के अनुसार मात्रा कम की गई (${reduced.join(', ')})।`
+                  : `Reduced quantity to match free units (${reduced.join(', ')}).`,
+              )
+              return next
+            }
+            return prev
+          })
+        }
       })
       .catch(() => {
-        if (!cancelled) setOrderAvailability(null)
+        if (!cancelled) setSlotCapacity(null)
       })
     return () => {
       cancelled = true
     }
-  }, [selectedItems, selectedField, date, slotId, checkOrderAvailability, ownBookings.length])
+  }, [activeVillage, date, slotId, getSlotCapacity, ownBookings.length, lang, quantities])
 
   const hasAskForRate = selectedItems.some((i) => i.machine.rate === null)
   const estimateTotal = useMemo(() => {
@@ -185,6 +224,58 @@ export function FarmerBookingsPage() {
     setFieldId(saved.id)
     setNewField({ name: '', village: selectedVillage, crop: 'Wheat', acres: '2', landmark: '' })
     setShowAddField(false)
+  }
+
+  const handleJoinWaitlist = async (machineTypeId: MachineTypeId) => {
+    if (!selectedField || joiningWaitlistFor) return
+    if (selectedDatePast || selectedSlotPast) {
+      setBookingError(
+        lang === 'hi'
+          ? 'पिछली तारीख या बीत चुके समय स्लॉट की बुकिंग नहीं हो सकती (भारत समय)।'
+          : 'Past date or past time slot cannot be booked (India time).',
+      )
+      return
+    }
+    setJoiningWaitlistFor(machineTypeId)
+    setBookingError(null)
+    try {
+      const res = await createBooking({
+        machineTypeId,
+        fieldId: selectedField.id,
+        date,
+        slotId,
+        joinWaitlist: true,
+      })
+      setLastOrderConfirmation({
+        date,
+        slotLabel: getSlotLabel(slotId, lang),
+        result: {
+          ok: true,
+          confirmedCount: res.wasQueued ? 0 : 1,
+          queuedCount: res.wasQueued ? 1 : 0,
+          totalEstimate: res.booking.estimatedAmount,
+          hasAskForRate: res.booking.estimatedAmount === null,
+          showStrawReaperSuggestion: res.showStrawReaperSuggestion,
+          bookings: [
+            {
+              id: res.booking.id,
+              machineTypeId,
+              status: res.wasQueued ? 'Queued' : 'Confirmed',
+              machineUnitId: res.booking.machineUnitId,
+              tractorUnitId: res.booking.tractorUnitId ?? null,
+              operatorId: res.booking.operatorId,
+              wasQueued: res.wasQueued,
+              queuePosition: null,
+              estimatedAmount: res.booking.estimatedAmount,
+            },
+          ],
+        },
+      })
+    } catch (err) {
+      setBookingError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setJoiningWaitlistFor(null)
+    }
   }
 
   const handleSubmitBooking = async () => {
@@ -381,16 +472,35 @@ export function FarmerBookingsPage() {
           {step === 1 && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-green-900 dark:text-green-100">
-                  {lang === 'hi' ? 'मशीनें और संख्या चुनें' : 'Choose machines & quantities'}
-                </h2>
+                <div>
+                  <h2 className="text-lg font-semibold text-green-900 dark:text-green-100">
+                    {lang === 'hi' ? 'मशीनें और संख्या चुनें' : 'Choose machines & quantities'}
+                  </h2>
+                  <p className="text-xs text-green-700 dark:text-green-300">
+                    {formatShortDate(date, lang)} · {getSlotLabel(slotId, lang)}
+                  </p>
+                </div>
                 <span className="text-xs font-semibold text-green-700 dark:text-green-300 tabular-nums">
                   {lang === 'hi' ? `${totalSelectedCount} मशीन चुनी गईं` : `${totalSelectedCount} machine${totalSelectedCount === 1 ? '' : 's'} selected`}
                 </span>
               </div>
+              {capacityNotice && (
+                <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                  {capacityNotice}
+                </div>
+              )}
+              {bookingError && (
+                <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                  {bookingError}
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 {MACHINE_LISTINGS.map((m) => {
                   const qty = quantities[m.id] ?? 0
+                  const cap = slotCapacity?.capacity[m.id]
+                  const freeCount = cap?.free ?? m.availableUnitsCount
+                  const totalCount = cap?.total ?? m.availableUnitsCount
+                  const isFullyBooked = Boolean(slotCapacity && !slotCapacity.isPast && freeCount === 0)
                   const selected = qty > 0
                   const rateStr =
                     m.rate === null
@@ -399,63 +509,82 @@ export function FarmerBookingsPage() {
                   return (
                     <div
                       key={m.id}
-                      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
-                        selected
-                          ? 'border-green-600 bg-green-50 ring-2 ring-green-600/20 dark:bg-green-900/40'
-                          : 'border-green-200 bg-white hover:border-green-400 dark:border-green-800 dark:bg-green-950/40'
+                      className={`flex flex-col gap-2 rounded-xl border p-3 text-left transition-all ${
+                        isFullyBooked
+                          ? 'border-amber-300 bg-amber-50/40'
+                          : selected
+                            ? 'border-green-600 bg-green-50 ring-2 ring-green-600/20 dark:bg-green-900/40'
+                            : 'border-green-200 bg-white hover:border-green-400 dark:border-green-800 dark:bg-green-950/40'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => updateQty(m.id, qty === 0 ? 1 : 0)}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
-                      >
-                        <img
-                          src={m.image}
-                          alt={m.imageAlt}
-                          className="size-16 rounded-lg object-cover shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-green-900 dark:text-green-100 truncate">
-                            {lang === 'hi' ? m.nameHi : m.name}
-                          </p>
-                          <p className="text-sm font-medium text-green-700 dark:text-green-300">
-                            {rateStr}
-                          </p>
-                          {m.id === 'seed-drill' && (
-                            <p className="text-[11px] text-green-700/80">
-                              {lang === 'hi' ? 'अलग ट्रैक्टर + ऑपरेटर सहित' : 'Includes free tractor + operator'}
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={isFullyBooked}
+                          onClick={() => updateQty(m.id, qty === 0 ? 1 : 0)}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <img
+                            src={m.image}
+                            alt={m.imageAlt}
+                            className="size-16 rounded-lg object-cover shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-green-900 dark:text-green-100 truncate">
+                              {lang === 'hi' ? m.nameHi : m.name}
                             </p>
-                          )}
+                            <p className="text-sm font-medium text-green-700 dark:text-green-300">
+                              {rateStr}
+                            </p>
+                            <p className={`text-xs font-semibold tabular-nums ${isFullyBooked ? 'text-red-700' : 'text-green-700'}`}>
+                              {isFullyBooked
+                                ? (lang === 'hi' ? `0 / ${totalCount} उपलब्ध · पूरी तरह बुक` : `0 of ${totalCount} free · Fully booked`)
+                                : (lang === 'hi' ? `${freeCount} / ${totalCount} उपलब्ध` : `${freeCount} of ${totalCount} free`)}
+                            </p>
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label={`${lang === 'hi' ? 'कम करें' : 'Decrease'} ${m.name}`}
+                            disabled={qty === 0}
+                            onClick={() => updateQty(m.id, -1)}
+                            className="size-8 border-green-300 bg-white text-green-900"
+                          >
+                            <Minus className="size-3.5" />
+                          </Button>
+                          <span className="w-6 text-center text-sm font-bold tabular-nums text-green-900 dark:text-green-100">
+                            {qty}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label={`${lang === 'hi' ? 'बढ़ाएं' : 'Increase'} ${m.name}`}
+                            disabled={qty >= freeCount || isFullyBooked}
+                            onClick={() => updateQty(m.id, 1)}
+                            className="size-8 border-green-300 bg-white text-green-900"
+                          >
+                            <Plus className="size-3.5" />
+                          </Button>
                         </div>
-                      </button>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          aria-label={`${lang === 'hi' ? 'कम करें' : 'Decrease'} ${m.name}`}
-                          disabled={qty === 0}
-                          onClick={() => updateQty(m.id, -1)}
-                          className="size-8 border-green-300 bg-white text-green-900"
-                        >
-                          <Minus className="size-3.5" />
-                        </Button>
-                        <span className="w-6 text-center text-sm font-bold tabular-nums text-green-900 dark:text-green-100">
-                          {qty}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          aria-label={`${lang === 'hi' ? 'बढ़ाएं' : 'Increase'} ${m.name}`}
-                          disabled={qty >= 5}
-                          onClick={() => updateQty(m.id, 1)}
-                          className="size-8 border-green-300 bg-white text-green-900"
-                        >
-                          <Plus className="size-3.5" />
-                        </Button>
                       </div>
+                      {isFullyBooked && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={joiningWaitlistFor !== null || !selectedField}
+                          onClick={() => void handleJoinWaitlist(m.id)}
+                          className="h-8 w-full border-amber-400 bg-white text-xs font-semibold text-amber-900 hover:bg-amber-50"
+                        >
+                          {joiningWaitlistFor === m.id
+                            ? (lang === 'hi' ? 'जुड़ रहे हैं...' : 'Joining...')
+                            : (lang === 'hi' ? 'प्रतीक्षा सूची में जुड़ें' : 'Join waiting list')}
+                        </Button>
+                      )}
                     </div>
                   )
                 })}
@@ -736,55 +865,77 @@ export function FarmerBookingsPage() {
                 </div>
               </div>
 
+              {capacityNotice && (
+                <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                  {capacityNotice}
+                </div>
+              )}
+
               {bookingError && (
                 <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
                   {bookingError}
                 </div>
               )}
 
-              {/* Live Availability / Conflict Feedback per selected machine type */}
-              {orderAvailability && (
+              {/* Live free count per machine type */}
+              {slotCapacity && (
                 <div
                   role="status"
-                  className={`rounded-xl border p-4 text-sm space-y-1.5 ${
-                    orderAvailability.isPast
+                  className={`rounded-xl border p-4 text-sm space-y-2 ${
+                    slotCapacity.isPast
                       ? 'border-red-300 bg-red-50 text-red-900'
-                      : orderAvailability.allAvailable
-                        ? 'border-green-200 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-900/40 dark:text-green-100'
-                        : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100'
+                      : totalSelectedCount === 0
+                        ? 'border-amber-300 bg-amber-50 text-amber-900'
+                        : 'border-green-200 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-900/40 dark:text-green-100'
                   }`}
                 >
                   <div className="flex items-start gap-2.5 font-semibold">
-                    {orderAvailability.allAvailable ? (
+                    {!slotCapacity.isPast && totalSelectedCount > 0 ? (
                       <CheckCircle2 className="size-5 text-green-600 shrink-0 mt-0.5" />
                     ) : (
-                      <AlertTriangle className={`size-5 shrink-0 mt-0.5 ${orderAvailability.isPast ? 'text-red-600' : 'text-amber-600'}`} />
+                      <AlertTriangle className={`size-5 shrink-0 mt-0.5 ${slotCapacity.isPast ? 'text-red-600' : 'text-amber-600'}`} />
                     )}
                     <span>
-                      {orderAvailability.isPast
-                        ? (lang === 'hi' ? orderAvailability.reasonHi : orderAvailability.reason)
-                        : orderAvailability.allAvailable
+                      {slotCapacity.isPast
+                        ? (lang === 'hi'
+                            ? 'पिछली तारीख या बीत चुके समय स्लॉट की बुकिंग नहीं हो सकती (भारत समय)।'
+                            : 'Past date or past time slot cannot be booked (India time).')
+                        : totalSelectedCount === 0
                           ? (lang === 'hi'
-                              ? `सभी ${orderAvailability.confirmedCount} मशीनें उपलब्ध हैं (${t.bookings.travelNote}: ${orderAvailability.travelMinutes} ${t.bookings.min})।`
-                              : `All ${orderAvailability.confirmedCount} machine(s) available (${t.bookings.travelNote}: ${orderAvailability.travelMinutes} ${t.bookings.min}).`)
+                              ? 'इस समय के लिए कोई मशीन चुनी नहीं गई (पूरी तरह बुक होने पर प्रतीक्षा सूची में जुड़ें)।'
+                              : 'No free machines selected for this slot.')
                           : (lang === 'hi'
-                              ? `${orderAvailability.confirmedCount} पक्की होंगी, ${orderAvailability.queuedCount} निष्पक्ष कतार में जुड़ेंगी।`
-                              : `${orderAvailability.confirmedCount} will be confirmed, ${orderAvailability.queuedCount} will join the fair queue.`)}
+                              ? `${totalSelectedCount} मशीन इस स्लॉट में उपलब्ध हैं।`
+                              : `${totalSelectedCount} machine(s) ready to confirm for this slot.`)}
                     </span>
                   </div>
-                  {!orderAvailability.isPast && orderAvailability.items.length > 0 && (
-                    <ul className="pl-7 space-y-0.5 text-xs opacity-95">
-                      {orderAvailability.items.map((it) => {
-                        const m = MACHINE_LISTINGS.find((x) => x.id === it.machineTypeId)
+                  {!slotCapacity.isPast && (
+                    <ul className="pl-7 space-y-1 text-xs opacity-95">
+                      {MACHINE_LISTINGS.map((m) => {
+                        const cap = slotCapacity.capacity[m.id]
+                        if (!cap) return null
+                        const isFull = cap.free === 0
                         return (
-                          <li key={it.machineTypeId}>
-                            {lang === 'hi' ? m?.nameHi : m?.name}:{' '}
-                            <strong>{it.available}/{it.requested}</strong>{' '}
-                            {lang === 'hi' ? 'उपलब्ध' : 'free'}
-                            {it.queued > 0 && (
-                              <span className="font-semibold text-amber-800">
-                                {' '}· {it.queued} {lang === 'hi' ? 'कतार में' : 'will be queued'}
-                              </span>
+                          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              {lang === 'hi' ? m.nameHi : m.name}:{' '}
+                              <strong className={isFull ? 'text-red-700' : ''}>
+                                {isFull
+                                  ? (lang === 'hi' ? `0 / ${cap.total} · पूरी तरह बुक` : `0 of ${cap.total} free · Fully booked`)
+                                  : (lang === 'hi' ? `${cap.free} / ${cap.total} उपलब्ध` : `${cap.free} of ${cap.total} free`)}
+                              </strong>
+                            </span>
+                            {isFull && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={joiningWaitlistFor !== null || !selectedField}
+                                onClick={() => void handleJoinWaitlist(m.id)}
+                                className="h-7 border-amber-400 bg-white px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-50"
+                              >
+                                {lang === 'hi' ? 'प्रतीक्षा सूची में जुड़ें' : 'Join waiting list'}
+                              </Button>
                             )}
                           </li>
                         )
@@ -799,9 +950,11 @@ export function FarmerBookingsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm space-y-0.5">
                     <p className="font-semibold text-green-900 dark:text-green-100">
-                      {selectedItems
-                        .map((i) => `${i.quantity} × ${lang === 'hi' ? i.machine.nameHi : i.machine.name}`)
-                        .join(' + ')}
+                      {selectedItems.length > 0
+                        ? selectedItems
+                            .map((i) => `${i.quantity} × ${lang === 'hi' ? i.machine.nameHi : i.machine.name}`)
+                            .join(' + ')
+                        : (lang === 'hi' ? 'कोई मशीन नहीं चुनी गई' : 'No machines selected')}
                     </p>
                     <p className="text-xs text-green-700 dark:text-green-300">
                       {selectedField ? fieldDisplayName(selectedField.name, lang) : ''} ({selectedField?.acres} {t.bookings.acresShort}) · {getSlotLabel(slotId, lang)}
@@ -813,7 +966,7 @@ export function FarmerBookingsPage() {
                     </span>
                     <span className="text-lg font-bold text-green-900 dark:text-green-100 tabular-nums">
                       {estimateTotal === null
-                        ? t.machinery.askForRate
+                        ? (selectedItems.length > 0 ? t.machinery.askForRate : '—')
                         : `${formatINR(estimateTotal)}${hasAskForRate ? ' +' : ''}`}
                     </span>
                   </div>
@@ -837,21 +990,15 @@ export function FarmerBookingsPage() {
                 <Button
                   type="button"
                   size="lg"
-                  disabled={submitting || totalSelectedCount === 0 || selectedDatePast || selectedSlotPast || Boolean(orderAvailability?.isPast)}
+                  disabled={submitting || totalSelectedCount === 0 || selectedDatePast || selectedSlotPast || Boolean(slotCapacity?.isPast)}
                   onClick={handleSubmitBooking}
-                  className={`h-12 px-7 text-white font-semibold disabled:opacity-50 ${
-                    orderAvailability?.allAvailable
-                      ? 'bg-green-600 hover:bg-green-700'
-                      : 'bg-amber-600 hover:bg-amber-700'
-                  }`}
+                  className="h-12 px-7 bg-green-600 hover:bg-green-700 text-white font-semibold disabled:opacity-50"
                 >
                   {submitting
                     ? (lang === 'hi' ? 'बुक हो रहा है...' : 'Booking...')
-                    : orderAvailability?.allAvailable
-                      ? (totalSelectedCount > 1
-                          ? (lang === 'hi' ? `${totalSelectedCount} बुकिंग पक्की करें` : `Confirm ${totalSelectedCount} Bookings`)
-                          : t.bookings.confirmBooking)
-                      : (lang === 'hi' ? 'उपलब्ध बुक करें / बाकी कतार में' : 'Book Available / Queue Rest')}
+                    : totalSelectedCount > 1
+                      ? (lang === 'hi' ? `${totalSelectedCount} बुकिंग पक्की करें` : `Confirm ${totalSelectedCount} Bookings`)
+                      : t.bookings.confirmBooking}
                 </Button>
               </div>
             </div>
