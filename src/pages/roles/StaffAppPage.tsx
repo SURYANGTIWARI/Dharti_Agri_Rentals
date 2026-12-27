@@ -16,9 +16,9 @@ import { RoleHeader } from '@/components/RoleHeader'
 import { RoleRouteGuard } from '@/components/RoleRouteGuard'
 import { MACHINE_LISTINGS, TODAY_ISO } from '@/data/farmerDemoData'
 import {
-  TIME_SLOTS,
   formatINR,
   formatShortDate,
+  getSlotLabel,
   getTravelMinutes,
   getVillageDisplayName,
 } from '@/lib/scheduling'
@@ -251,7 +251,7 @@ function StaffAppContent() {
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {unitJobs.map((job) => {
                           const op = operators.find((o) => o.id === job.operatorId)
-                          const slotLabel = TIME_SLOTS.find((s) => s.id === job.slotId)?.label ?? ''
+                          const slotLabel = getSlotLabel(job.slotId, lang)
                           const travel = getTravelMinutes(unit.homeVillage, job.village)
                           return (
                             <div key={job.id} className="rounded-lg border border-green-200 bg-white p-2.5 text-xs space-y-1">

@@ -65,6 +65,51 @@ function loadLocationPref(): {
   return { selectedVillage: null, locationSource: null, locationModalDismissed: false }
 }
 
+export interface BookingOrderItem {
+  machineTypeId: MachineTypeId
+  quantity: number
+}
+
+export interface BatchAvailabilityResult {
+  isPast?: boolean
+  allAvailable: boolean
+  confirmedCount: number
+  queuedCount: number
+  travelMinutes: number
+  reason?: string
+  reasonHi?: string
+  items: {
+    machineTypeId: MachineTypeId
+    requested: number
+    available: number
+    queued: number
+  }[]
+}
+
+export interface BatchBookingItemResult {
+  id: string
+  machineTypeId: MachineTypeId
+  status: 'Confirmed' | 'Queued'
+  machineUnitId: string
+  tractorUnitId?: string | null
+  operatorId: string
+  wasQueued: boolean
+  queuePosition?: number | null
+  estimatedAmount: number | null
+  conflictReason?: string | null
+  conflictReasonHi?: string | null
+}
+
+export interface BatchBookingResult {
+  ok: boolean
+  bookings: BatchBookingItemResult[]
+  confirmedCount: number
+  queuedCount: number
+  totalEstimate: number | null
+  hasAskForRate: boolean
+  showStrawReaperSuggestion: boolean
+}
+
 interface FarmerContextValue {
   lang: FarmerLang
   setLang: (lang: FarmerLang) => void
@@ -109,6 +154,12 @@ interface FarmerContextValue {
     reason?: string
     reasonHi?: string
   }>
+  checkOrderAvailability: (input: {
+    items: BookingOrderItem[]
+    village: string
+    date: string
+    slotId: string
+  }) => Promise<BatchAvailabilityResult>
   addField: (field: Omit<SavedField, 'id'>) => Promise<SavedField>
   createBooking: (input: {
     machineTypeId: MachineTypeId
@@ -116,6 +167,12 @@ interface FarmerContextValue {
     date: string
     slotId: string
   }) => Promise<{ booking: BookingRecord; wasQueued: boolean; showStrawReaperSuggestion: boolean }>
+  createBookingBatch: (input: {
+    items: BookingOrderItem[]
+    fieldId: string
+    date: string
+    slotId: string
+  }) => Promise<BatchBookingResult>
   requestRateSms: (machineTypeId: MachineTypeId) => Promise<void>
   confirmOperatorWork: (bookingId: string) => Promise<void>
   recordPayment: (method: PaymentMethod) => Promise<void>
@@ -353,6 +410,17 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
     return data
   }, [])
 
+  const checkOrderAvailability = useCallback<FarmerContextValue['checkOrderAvailability']>(async (input) => {
+    const { data, error } = await supabase.rpc('check_order_availability', {
+      p_items: input.items,
+      p_village: input.village,
+      p_booking_date: input.date,
+      p_slot_id: input.slotId,
+    })
+    if (error) throw error
+    return data
+  }, [])
+
   const addField = useCallback<FarmerContextValue['addField']>(async (input) => {
     if (!user?.farmerId) throw new Error('Farmer profile not linked.')
     const id = `FLD-${Math.random().toString(36).slice(2, 7).toUpperCase()}`
@@ -422,6 +490,29 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
       showStrawReaperSuggestion: Boolean(data.showStrawReaperSuggestion),
     }
   }, [refreshFarmerState, showToast, user?.farmerId, user?.name])
+
+  const createBookingBatch = useCallback<FarmerContextValue['createBookingBatch']>(async (input) => {
+    const { data, error } = await supabase.rpc('create_booking_batch', {
+      p_items: input.items,
+      p_field_id: input.fieldId,
+      p_booking_date: input.date,
+      p_slot_id: input.slotId,
+    })
+    if (error) throw error
+    await refreshFarmerState()
+    const confirmed = Number(data.confirmedCount ?? 0)
+    const queued = Number(data.queuedCount ?? 0)
+    showToast(
+      queued > 0
+        ? `Demo SMS: ${confirmed} booking(s) confirmed, ${queued} queued in the fair queue.`
+        : `Demo SMS: ${confirmed} booking(s) confirmed.`,
+      queued > 0
+        ? `डेमो SMS: ${confirmed} बुकिंग पक्की, ${queued} निष्पक्ष कतार में।`
+        : `डेमो SMS: ${confirmed} बुकिंग पक्की हो गईं।`,
+      queued > 0 ? 'warning' : 'success',
+    )
+    return data as BatchBookingResult
+  }, [refreshFarmerState, showToast])
 
   const requestRateSms = useCallback(async (machineTypeId: MachineTypeId) => {
     const listing = MACHINE_LISTINGS.find((m) => m.id === machineTypeId)
@@ -497,7 +588,7 @@ export function FarmerProvider({ children }: { children: ReactNode }) {
         toast, clearToast: () => setToast(null),
         totalDue, totalBilled, totalPaid,
         preselectedMachine, setPreselectedMachine,
-        refreshFarmerState, checkSlot, addField, createBooking,
+        refreshFarmerState, checkSlot, checkOrderAvailability, addField, createBooking, createBookingBatch,
         requestRateSms, confirmOperatorWork, recordPayment, rentTool,
       }}
     >

@@ -73,11 +73,45 @@ export function findNearestServiceVillage(lat: number, lng: number): NearestVill
   }
 }
 
-export const TIME_SLOTS: TimeSlotOption[] = [
+export const REGULAR_TIME_SLOTS: TimeSlotOption[] = [
   { id: 'morning', label: '06:30 – 10:30', startMin: 390, endMin: 630 },
   { id: 'midday', label: '11:00 – 15:00', startMin: 660, endMin: 900 },
   { id: 'evening', label: '15:30 – 19:30', startMin: 930, endMin: 1170 },
 ]
+
+export const FULL_DAY_SLOT: TimeSlotOption = {
+  id: 'full-day',
+  label: 'Full Day (06:30–19:30)',
+  startMin: 390,
+  endMin: 1170,
+}
+
+export const TIME_SLOTS: TimeSlotOption[] = [
+  ...REGULAR_TIME_SLOTS,
+  FULL_DAY_SLOT,
+]
+
+export function getSlotLabel(slotId: string, lang: 'en' | 'hi' = 'en'): string {
+  if (slotId === 'full-day') {
+    return lang === 'hi' ? 'पूरा दिन (06:30–19:30)' : FULL_DAY_SLOT.label
+  }
+  return TIME_SLOTS.find((s) => s.id === slotId)?.label ?? slotId
+}
+
+export function getSlotEstimateHours(slotId: string): number {
+  return slotId === 'full-day' ? 9 : 3
+}
+
+export function estimateMachineAmount(
+  rate: number | null,
+  unit: 'hour' | 'acre' | 'ask',
+  acres: number,
+  slotId: string,
+): number | null {
+  if (rate === null || unit === 'ask') return null
+  if (unit === 'hour') return rate * getSlotEstimateHours(slotId)
+  return Math.round(rate * acres)
+}
 
 export function getTravelMinutes(fromVillage: string, toVillage: string): number {
   if (fromVillage === toVillage) return 20 // local turn-around & fueling buffer

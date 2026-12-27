@@ -19,8 +19,8 @@ import {
   formatINR,
   formatShortDate,
   getSeasonForDate,
+  getSlotLabel,
   getVillageDisplayName,
-  TIME_SLOTS,
 } from '@/lib/scheduling'
 import { fieldDisplayName, seasonLabel, statusLabel } from '@/lib/farmerTranslations'
 import { useFarmer } from '@/store/FarmerContext'
@@ -36,7 +36,7 @@ export function FarmerHomePage() {
     ? MACHINE_LISTINGS.find((m) => m.id === nextBooking.machineTypeId)
     : null
   const nextSlotLabel = nextBooking
-    ? TIME_SLOTS.find((s) => s.id === nextBooking.slotId)?.label ?? ''
+    ? getSlotLabel(nextBooking.slotId, lang)
     : ''
 
   return (

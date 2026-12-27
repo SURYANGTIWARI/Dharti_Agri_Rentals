@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { TIME_SLOTS, getTravelMinutes, getVillageDisplayName } from '@/lib/scheduling'
+import { REGULAR_TIME_SLOTS, getSlotLabel, getTravelMinutes, getVillageDisplayName } from '@/lib/scheduling'
 import type { BookingRecord, FleetUnit, Operator } from '@/types/farmer'
 
 export function DayAvailabilityBoard({
@@ -67,7 +67,7 @@ export function DayAvailabilityBoard({
           <thead>
             <tr className="border-b border-green-200 text-green-800">
               <th className="py-2 pr-3">{tab === 'machines' ? (isHi ? 'मशीन' : 'Machine') : (isHi ? 'ऑपरेटर' : 'Operator')}</th>
-              {TIME_SLOTS.map((slot) => (
+              {REGULAR_TIME_SLOTS.map((slot) => (
                 <th key={slot.id} className="py-2 px-2 text-center tabular-nums">{slot.label}</th>
               ))}
             </tr>
@@ -76,76 +76,118 @@ export function DayAvailabilityBoard({
             {tab === 'machines'
               ? fleetUnits.map((u) => {
                   let prevVillage = u.homeVillage
+                  const fullDayJob = u.status !== 'Breakdown'
+                    ? dayActive.find(
+                        (b) => b.slotId === 'full-day' && (b.machineUnitId === u.id || b.tractorUnitId === u.id),
+                      )
+                    : undefined
                   return (
                     <tr key={u.id}>
                       <td className="py-2 pr-3 font-semibold text-green-900 whitespace-nowrap">
                         {u.code} <span className="font-normal text-green-700">· {getVillageDisplayName(u.homeVillage, lang)}</span>
                       </td>
-                      {TIME_SLOTS.map((slot) => {
-                        if (u.status === 'Breakdown') {
+                      {fullDayJob ? (
+                        <td colSpan={3} className="py-1.5 px-1.5">
+                          <div className="rounded-lg bg-amber-100 border border-amber-300 text-amber-950 px-3 py-1.5 text-center">
+                            <span className="font-bold">{getSlotLabel('full-day', lang)}</span>
+                            {' · '}
+                            <span className="font-semibold">{fullDayJob.id}</span> · {getVillageDisplayName(fullDayJob.village, lang)}
+                            <span className="ml-1.5 text-[10px] opacity-80">
+                              +{getTravelMinutes(prevVillage, fullDayJob.village)}m {isHi ? 'सफर' : 'travel'}
+                            </span>
+                          </div>
+                        </td>
+                      ) : (
+                        REGULAR_TIME_SLOTS.map((slot) => {
+                          if (u.status === 'Breakdown') {
+                            return (
+                              <td key={slot.id} className="py-1.5 px-1.5">
+                                <div className="rounded-lg bg-red-100 text-red-800 px-2 py-1 text-center font-semibold">
+                                  {isHi ? 'ब्रेकडाउन' : 'Breakdown'}
+                                </div>
+                              </td>
+                            )
+                          }
+                          const job = dayActive.find(
+                            (b) =>
+                              (b.machineUnitId === u.id || b.tractorUnitId === u.id) &&
+                              b.startMin < slot.endMin &&
+                              slot.startMin < b.endMin,
+                          )
+                          if (!job) {
+                            return (
+                              <td key={slot.id} className="py-1.5 px-1.5">
+                                <div className="rounded-lg bg-green-50 text-green-800 px-2 py-1 text-center font-medium">
+                                  {isHi ? 'खाली' : 'Free'}
+                                </div>
+                              </td>
+                            )
+                          }
+                          const travel = getTravelMinutes(prevVillage, job.village)
+                          prevVillage = job.village
                           return (
                             <td key={slot.id} className="py-1.5 px-1.5">
-                              <div className="rounded-lg bg-red-100 text-red-800 px-2 py-1 text-center font-semibold">
-                                {isHi ? 'ब्रेकडाउन' : 'Breakdown'}
+                              <div className="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-center">
+                                <span className="font-semibold">{job.id}</span> · {getVillageDisplayName(job.village, lang)}
+                                <span className="block text-[10px] opacity-80">+{travel}m {isHi ? 'सफर' : 'travel'}</span>
                               </div>
                             </td>
                           )
-                        }
-                        const job = dayActive.find(
-                          (b) => b.slotId === slot.id && (b.machineUnitId === u.id || b.tractorUnitId === u.id),
-                        )
-                        if (!job) {
-                          return (
-                            <td key={slot.id} className="py-1.5 px-1.5">
-                              <div className="rounded-lg bg-green-50 text-green-800 px-2 py-1 text-center font-medium">
-                                {isHi ? 'खाली' : 'Free'}
-                              </div>
-                            </td>
-                          )
-                        }
-                        const travel = getTravelMinutes(prevVillage, job.village)
-                        prevVillage = job.village
-                        return (
-                          <td key={slot.id} className="py-1.5 px-1.5">
-                            <div className="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-center">
-                              <span className="font-semibold">{job.id}</span> · {getVillageDisplayName(job.village, lang)}
-                              <span className="block text-[10px] opacity-80">+{travel}m {isHi ? 'सफर' : 'travel'}</span>
-                            </div>
-                          </td>
-                        )
-                      })}
+                        })
+                      )}
                     </tr>
                   )
                 })
               : operators.map((op) => {
                   let prevVillage = op.homeVillage
+                  const fullDayJob = dayActive.find(
+                    (b) => b.slotId === 'full-day' && b.operatorId === op.id,
+                  )
                   return (
                     <tr key={op.id}>
                       <td className="py-2 pr-3 font-semibold text-green-900 whitespace-nowrap">
                         {isHi ? op.nameHi : op.name} <span className="font-normal text-green-700">· {getVillageDisplayName(op.homeVillage, lang)}</span>
                       </td>
-                      {TIME_SLOTS.map((slot) => {
-                        const job = dayActive.find((b) => b.slotId === slot.id && b.operatorId === op.id)
-                        if (!job) {
+                      {fullDayJob ? (
+                        <td colSpan={3} className="py-1.5 px-1.5">
+                          <div className="rounded-lg bg-amber-100 border border-amber-300 text-amber-950 px-3 py-1.5 text-center">
+                            <span className="font-bold">{getSlotLabel('full-day', lang)}</span>
+                            {' · '}
+                            <span className="font-semibold">{fullDayJob.id}</span> · {getVillageDisplayName(fullDayJob.village, lang)}
+                            <span className="ml-1.5 text-[10px] opacity-80">
+                              +{getTravelMinutes(prevVillage, fullDayJob.village)}m {isHi ? 'सफर' : 'travel'}
+                            </span>
+                          </div>
+                        </td>
+                      ) : (
+                        REGULAR_TIME_SLOTS.map((slot) => {
+                          const job = dayActive.find(
+                            (b) =>
+                              b.operatorId === op.id &&
+                              b.startMin < slot.endMin &&
+                              slot.startMin < b.endMin,
+                          )
+                          if (!job) {
+                            return (
+                              <td key={slot.id} className="py-1.5 px-1.5">
+                                <div className="rounded-lg bg-green-50 text-green-800 px-2 py-1 text-center font-medium">
+                                  {isHi ? 'खाली' : 'Free'}
+                                </div>
+                              </td>
+                            )
+                          }
+                          const travel = getTravelMinutes(prevVillage, job.village)
+                          prevVillage = job.village
                           return (
                             <td key={slot.id} className="py-1.5 px-1.5">
-                              <div className="rounded-lg bg-green-50 text-green-800 px-2 py-1 text-center font-medium">
-                                {isHi ? 'खाली' : 'Free'}
+                              <div className="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-center">
+                                <span className="font-semibold">{job.id}</span> · {getVillageDisplayName(job.village, lang)}
+                                <span className="block text-[10px] opacity-80">+{travel}m {isHi ? 'सफर' : 'travel'}</span>
                               </div>
                             </td>
                           )
-                        }
-                        const travel = getTravelMinutes(prevVillage, job.village)
-                        prevVillage = job.village
-                        return (
-                          <td key={slot.id} className="py-1.5 px-1.5">
-                            <div className="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-center">
-                              <span className="font-semibold">{job.id}</span> · {getVillageDisplayName(job.village, lang)}
-                              <span className="block text-[10px] opacity-80">+{travel}m {isHi ? 'सफर' : 'travel'}</span>
-                            </div>
-                          </td>
-                        )
-                      })}
+                        })
+                      )}
                     </tr>
                   )
                 })}

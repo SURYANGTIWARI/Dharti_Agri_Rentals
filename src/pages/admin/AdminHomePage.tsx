@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { MACHINE_LISTINGS } from '@/data/farmerDemoData'
-import { addDaysIST, getTodayIST } from '@/lib/dateUtils'
-import { INDORE_VILLAGES, TIME_SLOTS, computeQueuePositions, formatShortDate, getVillageDisplayName } from '@/lib/scheduling'
+import { addDaysIST, getTodayIST, isPastDateIST, isSlotPastIST } from '@/lib/dateUtils'
+import { INDORE_VILLAGES, TIME_SLOTS, computeQueuePositions, formatShortDate, getSlotLabel, getVillageDisplayName } from '@/lib/scheduling'
 import { cropLabel, fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
 import { useAdmin } from '@/store/AdminContext'
 import { useAuth } from '@/store/AuthContext'
@@ -230,7 +230,7 @@ export function AdminHomePage() {
                 const unit = fleetUnits.find((u) => u.id === b.machineUnitId)
                 const op = operators.find((o) => o.id === b.operatorId)
                 const m = MACHINE_LISTINGS.find((x) => x.id === b.machineTypeId)
-                const slot = TIME_SLOTS.find((s) => s.id === b.slotId)?.label ?? ''
+                const slot = getSlotLabel(b.slotId, lang)
                 return (
                   <div key={b.id} className="rounded-xl border border-green-200 bg-white p-3 text-xs space-y-1">
                     <div className="flex justify-between gap-2">
@@ -327,9 +327,37 @@ export function AdminHomePage() {
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Input type="date" value={newReq.preferredDate} onChange={(e) => setNewReq((s) => ({ ...s, preferredDate: e.target.value }))} className="h-9 bg-white text-xs" />
-                  <Input value={newReq.voiceNoteUrl} onChange={(e) => setNewReq((s) => ({ ...s, voiceNoteUrl: e.target.value }))} placeholder={isHi ? 'वॉइस नोट लिंक (वैकल्पिक)' : 'Voice note link (optional)'} className="h-9 bg-white text-xs" />
+                  <Input
+                    type="date"
+                    min={todayIso}
+                    value={newReq.preferredDate}
+                    onChange={(e) => {
+                      const nextDate = e.target.value
+                      setNewReq((s) => {
+                        const curr = TIME_SLOTS.find((t) => t.id === s.slotId)
+                        const nextSlot =
+                          curr && !isSlotPastIST(nextDate, curr.startMin)
+                            ? s.slotId
+                            : (TIME_SLOTS.find((t) => !isSlotPastIST(nextDate, t.startMin))?.id ?? 'morning')
+                        return { ...s, preferredDate: nextDate, slotId: nextSlot }
+                      })
+                    }}
+                    className="h-9 bg-white text-xs"
+                  />
+                  <select
+                    value={newReq.slotId}
+                    onChange={(e) => setNewReq((s) => ({ ...s, slotId: e.target.value }))}
+                    aria-label={isHi ? 'समय स्लॉट' : 'Time slot'}
+                    className="h-9 rounded-md border border-input bg-white px-2 text-xs"
+                  >
+                    {TIME_SLOTS.map((sl) => (
+                      <option key={sl.id} value={sl.id} disabled={isSlotPastIST(newReq.preferredDate, sl.startMin)}>
+                        {getSlotLabel(sl.id, lang)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+                <Input value={newReq.voiceNoteUrl} onChange={(e) => setNewReq((s) => ({ ...s, voiceNoteUrl: e.target.value }))} placeholder={isHi ? 'वॉइस नोट लिंक (वैकल्पिक)' : 'Voice note link (optional)'} className="h-9 bg-white text-xs" />
                 <Button type="submit" size="sm" className="w-full h-8 bg-green-600 text-white">{isHi ? 'अनुरोध सेव करें' : 'Save Request'}</Button>
               </form>
             )}
@@ -400,6 +428,9 @@ export function AdminHomePage() {
               e.preventDefault()
               if (!grp.sarpanchName.trim()) return
               const ownerDraft = grp.agreedRate.trim() ? Number(grp.agreedRate) : ownerSetGroupRate
+              if (isPastDateIST(grp.bookingDate)) return
+              const chosenSlot = TIME_SLOTS.find((t) => t.id === grp.slotId)
+              if (!chosenSlot || isSlotPastIST(grp.bookingDate, chosenSlot.startMin)) return
               if (isOwner && (!ownerDraft || ownerDraft <= 0)) return
               if (!isOwner && !hasGroupRate) return
               void createGroupBooking({
@@ -423,7 +454,35 @@ export function AdminHomePage() {
             <select value={grp.machineTypeId} onChange={(e) => setGrp((s) => ({ ...s, machineTypeId: e.target.value as MachineTypeId }))} className="h-10 rounded-md border border-input bg-white px-2.5">
               {MACHINE_LISTINGS.map((m) => <option key={m.id} value={m.id}>{isHi ? m.nameHi : m.name}</option>)}
             </select>
-            <Input type="date" value={grp.bookingDate} onChange={(e) => setGrp((s) => ({ ...s, bookingDate: e.target.value }))} className="h-10 bg-white" />
+            <Input
+              type="date"
+              min={todayIso}
+              value={grp.bookingDate}
+              onChange={(e) => {
+                const nextDate = e.target.value
+                setGrp((s) => {
+                  const curr = TIME_SLOTS.find((t) => t.id === s.slotId)
+                  const nextSlot =
+                    curr && !isSlotPastIST(nextDate, curr.startMin)
+                      ? s.slotId
+                      : (TIME_SLOTS.find((t) => !isSlotPastIST(nextDate, t.startMin))?.id ?? 'morning')
+                  return { ...s, bookingDate: nextDate, slotId: nextSlot }
+                })
+              }}
+              className="h-10 bg-white"
+            />
+            <select
+              value={grp.slotId}
+              onChange={(e) => setGrp((s) => ({ ...s, slotId: e.target.value }))}
+              aria-label={isHi ? 'समय स्लॉट' : 'Time slot'}
+              className="h-10 rounded-md border border-input bg-white px-2.5"
+            >
+              {TIME_SLOTS.map((sl) => (
+                <option key={sl.id} value={sl.id} disabled={isSlotPastIST(grp.bookingDate, sl.startMin)}>
+                  {getSlotLabel(sl.id, lang)}
+                </option>
+              ))}
+            </select>
             <Input type="number" min="2" value={grp.groupSize} onChange={(e) => setGrp((s) => ({ ...s, groupSize: e.target.value }))} placeholder={isHi ? 'किसानों की संख्या' : 'Farmers count'} className="h-10 bg-white" />
             <Input type="number" min="1" value={grp.totalAcres} onChange={(e) => setGrp((s) => ({ ...s, totalAcres: e.target.value }))} placeholder={isHi ? 'कुल एकड़' : 'Total acres'} className="h-10 bg-white" />
             {isOwner ? (

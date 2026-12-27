@@ -7,7 +7,7 @@ import { DhartiFooter } from '@/components/DhartiFooter'
 import { RoleHeader } from '@/components/RoleHeader'
 import { RoleRouteGuard } from '@/components/RoleRouteGuard'
 import { MACHINE_LISTINGS } from '@/data/farmerDemoData'
-import { formatINR, formatShortDate, getVillageDisplayName, TIME_SLOTS } from '@/lib/scheduling'
+import { formatINR, formatShortDate, getSlotLabel, getVillageDisplayName } from '@/lib/scheduling'
 import { fieldDisplayName, statusLabel } from '@/lib/farmerTranslations'
 import {
   enqueueOfflineSubmission,
@@ -418,7 +418,7 @@ function OperatorWorkspaceContent() {
           {jobs.map((job) => {
             const machine = MACHINE_LISTINGS.find((m) => m.id === job.machineTypeId)
             const unit = fleetUnits.find((u) => u.id === job.machineUnitId)
-            const slotLabel = TIME_SLOTS.find((s) => s.id === job.slotId)?.label ?? ''
+            const slotLabel = getSlotLabel(job.slotId, lang)
             const fallbackImg = machine?.image ?? '/equipment/tractor-rotavator.jpg'
             const draft = getDraft(job, fallbackImg)
             const loggedHrs = Math.max(0, Math.round(((Number(draft.endMeter) || 0) - (Number(draft.startMeter) || 0)) * 10) / 10)
