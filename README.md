@@ -1,10 +1,17 @@
 # React + TypeScript + Vite
 
+Problem Statement : Agriculture_Equipment_Rental_Management_System
+
 Live Demo Link : https://dharti-agri-rentals-gray.vercel.app/
+
 Login Keys:
+
 Admin: owner@dharti.demo
+
 pass: owner123
+
 farmer: farmer@dharti.demo
+
 pass: farmer123
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
